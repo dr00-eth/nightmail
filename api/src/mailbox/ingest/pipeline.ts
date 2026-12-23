@@ -3,7 +3,7 @@ import { receivedMailStore, withMailObjects } from '../objects.js';
 import {mimeIndex} from '../mime-index.js';
 import {wirePreview} from '../../protocol/preview.js';
 import { headWorkspaceRaw, transferWorkspaceRaw, PARSE_LIMIT, type RawObjectHead } from '../mime.js';
-import { matchRouting, plusBase } from '../routing-match.js';
+import { matchRouting, matchesRuleTarget, plusBase } from '../routing-match.js';
 import { storeNotice, wakeTargets } from '../inboxes/wake.js';
 import { storeIncoming, storeIncomingBatch, type Incoming, type IncomingBatchEntry } from './store.js';
 import { mailJson } from '../text.js';
@@ -663,7 +663,7 @@ async function planIngest(runtime:Runtime,job:JobContext,sesMessageId:string,poo
   const owners=receipt.routing?.owners;
   const needsDefault=plan?.recipients.some(r=>{
     const owner=owners?.[r.address]??owners?.[plusBase(r.address)];
-    const p=receipt.routing?.programs,possible=p && [...p.attachments.filter(b=>b.target===r.address||b.target===owner?.id||r.inboxes.includes(b.target)).map(b=>p.rituals[b.ritual])].some(ir=>ir.refs.some(ref=>ref.startsWith('inbox:')&&p.refs[ref]!==owner?.id));
+    const p=receipt.routing?.programs,possible=p && [...p.attachments.filter(b=>matchesRuleTarget(b.target,r,owner?.id)).map(b=>p.rituals[b.ritual])].some(ir=>ir.refs.some(ref=>ref.startsWith('inbox:')&&p.refs[ref]!==owner?.id));
     return !r.dropped && (possible || r.limited || r.inboxes.length!==1 || r.inboxes[0]!==owner?.id);
   });
   const keptReceipt={...receipt,delivery:{...receipt.delivery!,lifecycle:'kept'}};

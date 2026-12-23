@@ -21027,7 +21027,7 @@ export type RestoreRuleVersionResponses = {
             attachments?: Array<{
                 rule: string;
                 /**
-                 * A mailbox ID (mbx_…) or an existing recipient address.
+                 * A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…).
                  */
                 target: string;
                 /**
@@ -21142,7 +21142,7 @@ export type SetDecisionOptInsResponses = {
             attachments?: Array<{
                 rule: string;
                 /**
-                 * A mailbox ID (mbx_…) or an existing recipient address.
+                 * A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…).
                  */
                 target: string;
                 /**
@@ -22320,7 +22320,7 @@ export type CreateRuleFromRecipeResponses = {
             attachments?: Array<{
                 rule: string;
                 /**
-                 * A mailbox ID (mbx_…) or an existing recipient address.
+                 * A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…).
                  */
                 target: string;
                 /**
@@ -22445,7 +22445,7 @@ export type UpdateRuleFromRecipeResponses = {
             attachments?: Array<{
                 rule: string;
                 /**
-                 * A mailbox ID (mbx_…) or an existing recipient address.
+                 * A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…).
                  */
                 target: string;
                 /**
@@ -22553,7 +22553,7 @@ export type DeleteRuleResponses = {
             attachments?: Array<{
                 rule: string;
                 /**
-                 * A mailbox ID (mbx_…) or an existing recipient address.
+                 * A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…).
                  */
                 target: string;
                 /**
@@ -22738,7 +22738,7 @@ export type UpdateRuleResponses = {
             attachments?: Array<{
                 rule: string;
                 /**
-                 * A mailbox ID (mbx_…) or an existing recipient address.
+                 * A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…).
                  */
                 target: string;
                 /**
@@ -22854,7 +22854,7 @@ export type SaveRuleResponses = {
             attachments?: Array<{
                 rule: string;
                 /**
-                 * A mailbox ID (mbx_…) or an existing recipient address.
+                 * A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…).
                  */
                 target: string;
                 /**
@@ -22896,7 +22896,7 @@ export type AttachRulesData = {
              */
             ritual?: string;
             /**
-             * A mailbox ID (mbx_…) or an existing recipient address.
+             * A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…).
              */
             target: string;
             /**
@@ -22981,7 +22981,7 @@ export type AttachRulesResponses = {
             attachments?: Array<{
                 rule: string;
                 /**
-                 * A mailbox ID (mbx_…) or an existing recipient address.
+                 * A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…).
                  */
                 target: string;
                 /**
@@ -23086,7 +23086,7 @@ export type GetRulesResponses = {
             attachments?: Array<{
                 rule: string;
                 /**
-                 * A mailbox ID (mbx_…) or an existing recipient address.
+                 * A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…).
                  */
                 target: string;
                 /**
@@ -23154,7 +23154,7 @@ export type ApplyRulesData = {
              */
             ritual?: string;
             /**
-             * A mailbox ID (mbx_…) or an existing recipient address.
+             * A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…).
              */
             target: string;
             /**
@@ -23253,7 +23253,7 @@ export type ApplyRulesResponses = {
             attachments?: Array<{
                 rule: string;
                 /**
-                 * A mailbox ID (mbx_…) or an existing recipient address.
+                 * A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…).
                  */
                 target: string;
                 /**
@@ -23322,7 +23322,7 @@ export type TestRulesData = {
                  */
                 ritual?: string;
                 /**
-                 * A mailbox ID (mbx_…) or an existing recipient address.
+                 * A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…).
                  */
                 target: string;
                 /**

@@ -49918,7 +49918,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 254,
-                                "description": "A mailbox ID (mbx_…) or an existing recipient address."
+                                "description": "A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…)."
                               },
                               "continue": {
                                 "type": "boolean",
@@ -50238,7 +50238,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 254,
-                                "description": "A mailbox ID (mbx_…) or an existing recipient address."
+                                "description": "A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…)."
                               },
                               "continue": {
                                 "type": "boolean",
@@ -53352,7 +53352,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 254,
-                                "description": "A mailbox ID (mbx_…) or an existing recipient address."
+                                "description": "A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…)."
                               },
                               "continue": {
                                 "type": "boolean",
@@ -53703,7 +53703,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 254,
-                                "description": "A mailbox ID (mbx_…) or an existing recipient address."
+                                "description": "A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…)."
                               },
                               "continue": {
                                 "type": "boolean",
@@ -54016,7 +54016,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 254,
-                                "description": "A mailbox ID (mbx_…) or an existing recipient address."
+                                "description": "A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…)."
                               },
                               "continue": {
                                 "type": "boolean",
@@ -54531,7 +54531,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 254,
-                                "description": "A mailbox ID (mbx_…) or an existing recipient address."
+                                "description": "A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…)."
                               },
                               "continue": {
                                 "type": "boolean",
@@ -54822,7 +54822,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 254,
-                                "description": "A mailbox ID (mbx_…) or an existing recipient address."
+                                "description": "A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…)."
                               },
                               "continue": {
                                 "type": "boolean",
@@ -55077,7 +55077,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 254,
-                          "description": "A mailbox ID (mbx_…) or an existing recipient address."
+                          "description": "A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…)."
                         },
                         "continue": {
                           "type": "boolean",
@@ -55157,7 +55157,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 254,
-                                "description": "A mailbox ID (mbx_…) or an existing recipient address."
+                                "description": "A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…)."
                               },
                               "continue": {
                                 "type": "boolean",
@@ -55442,7 +55442,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 254,
-                                "description": "A mailbox ID (mbx_…) or an existing recipient address."
+                                "description": "A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…)."
                               },
                               "continue": {
                                 "type": "boolean",
@@ -55755,7 +55755,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 254,
-                          "description": "A mailbox ID (mbx_…) or an existing recipient address."
+                          "description": "A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…)."
                         },
                         "continue": {
                           "type": "boolean",
@@ -55870,7 +55870,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 254,
-                                "description": "A mailbox ID (mbx_…) or an existing recipient address."
+                                "description": "A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…)."
                               },
                               "continue": {
                                 "type": "boolean",
@@ -56178,7 +56178,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 254,
-                              "description": "A mailbox ID (mbx_…) or an existing recipient address."
+                              "description": "A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…)."
                             },
                             "continue": {
                               "type": "boolean",

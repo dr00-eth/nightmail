@@ -113,3 +113,8 @@ export function matchRouting(input: RoutingInput, addresses: string[], messageJu
   return { version: input.version, recipients,...(input.grants?.length?{grants:input.grants}:{}) };
 }
 export type RoutingResult = ReturnType<typeof matchRouting>;
+
+/** Storage planning and execution use the same winner, including plus and wildcard matches. */
+export function matchesRuleTarget(target: string, recipient: RoutingResult['recipients'][number], ownerId?: string) {
+  return target === recipient.route || target === recipient.address || target === ownerId || recipient.inboxes.includes(target);
+}

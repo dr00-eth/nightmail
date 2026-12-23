@@ -6,7 +6,7 @@ import { visibleMail } from '../mailbox/inboxes/content.js';
 import { safeForwardHtml } from '../mailbox/send.js';
 import { compileRitual, runRitual, RitualError, MESSAGE_STEPS, MESSAGE_BYTES, type Diagnostic, type RitualIR, type Intent, type TimelineStep } from './engine.js';
 import { closest, RITUALS_PER_ADDRESS, type EndpointType } from '../ritual-schema.js';
-import { matchRouting, plusBase, type RoutingInput } from '../mailbox/routing-match.js';
+import { matchRouting, matchesRuleTarget, plusBase, type RoutingInput } from '../mailbox/routing-match.js';
 import type { mailMessages, mailAttachments } from '../db/mailbox.js';
 import { JobDeferred } from '../core/jobs.js';
 import { loopHeaderNames } from '../brand.js';
@@ -27,7 +27,7 @@ const item = (ref: typeof recipeRef) => z
     enabled: z.boolean().optional().describe('false: saved and attached, but not run. Omitted or true: runs.'),
   })
   .strict();
-const target = bounded.describe('A mailbox ID (mbx_…) or an existing recipient address.'),
+const target = bounded.describe('A mailbox ID (mbx_…), an existing recipient address, or the ID of the winning route (rte_…).'),
   next = z.boolean().default(false).describe('Run the next attached rule even after this one took an action.'),
   senderLists = z.record(key, z.array(bounded.toLowerCase()).max(500)).default({}).describe('Named address lists for lists.has(name, address). Entries are addresses or @domain.'),
   evaluateDomains = z.array(bounded.toLowerCase()).max(100).default([]).describe('Receiving domains whose mail may be sent to the AI for decisions.'),
@@ -121,7 +121,7 @@ export function compileConfig(c: Config): Programs {
   for (const a of c.attachments) {
     if (!known.includes(a.ritual)) { const guess = closest(a.ritual, known); diagnostics.push(at(a.ritual, `Attachment to ${a.target} names rule ${a.ritual}, which does not exist.`, guess ? `Did you mean ${guess}?` : undefined)); continue; }
     if (c.attachments.filter(x => x.target === a.target && x.ritual === a.ritual).length > 1) diagnostics.push(at(a.ritual, `${a.ritual} is attached to ${a.target} twice.`));
-    if (c.attachments.filter(x => x.target === a.target).length > RITUALS_PER_ADDRESS) diagnostics.push(at(a.ritual, `${a.target} has more than ${RITUALS_PER_ADDRESS} rules attached.`, `Combine them, or attach at most ${RITUALS_PER_ADDRESS} per inbox or address.`));
+    if (c.attachments.filter(x => x.target === a.target).length > RITUALS_PER_ADDRESS) diagnostics.push(at(a.ritual, `${a.target} has more than ${RITUALS_PER_ADDRESS} rules attached.`, `Combine them, or attach at most ${RITUALS_PER_ADDRESS} per target.`));
   }
   if (diagnostics.length) throw new RitualConfigError([...new Map(diagnostics.map(d => [formatDiagnostic(d), d])).values()].slice(0, 50));
   const p = {
@@ -297,7 +297,7 @@ export async function ritualPipeline(
     return r.dropped
       ? []
       : p.attachments
-           .filter((b) => b.target === r.address || b.target === owner?.id || r.inboxes.includes(b.target))
+           .filter((b) => matchesRuleTarget(b.target, r, owner?.id))
            .filter(b=>{const ok=active('ritual:'+b.ritual)&&active(bindingKey(b));if(!ok)skipped.add(r.address);return ok;})
           .filter((b, i, all) => all.findIndex((x) => x.ritual === b.ritual) === i)
           .slice(0, RITUALS_PER_ADDRESS);

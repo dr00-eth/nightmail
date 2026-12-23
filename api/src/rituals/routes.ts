@@ -194,13 +194,16 @@ function invalidRules(code: string, diagnostics: Diagnostic[]) {
   error.details = diagnostics.map(ruleDiagnostic);
   return error;
 }
+// Check both new and retained bindings against the same workspace-owned targets.
+const missingTargets = (w: string, targets: string[]) => sql`SELECT t FROM jsonb_array_elements_text(${JSON.stringify(targets)}::jsonb) t WHERE NOT EXISTS(SELECT FROM mailbox_addresses a WHERE a.workspace_id=${w} AND (a.address=t OR a.mailbox_id=t))
+  AND NOT EXISTS(SELECT FROM mail_routes r WHERE r.workspace_id=${w} AND r.id=t)`;
 async function prepare(tx: DbExecutor, w: string, c: Config, unchanged?: ReadonlySet<string>, stale: ReadonlySet<string> = new Set()) {
-  // stale: bindings (target:rule) saved before their address was deleted, which an approval keeps unchecked.
+  // stale: bindings (target:rule) saved before their address or route was deleted, which an approval keeps unchecked.
   const { programs, diagnostics, code } = await analyze(tx, w, c, unchanged);
   if (!programs || diagnostics.length) throw invalidRules(code, diagnostics);
   const invalid = (
     await tx.execute<{ t: string }>(
-      sql`SELECT t FROM jsonb_array_elements_text(${JSON.stringify(c.attachments.filter(a => !stale.has(a.target + ':' + a.ritual)).map((a) => a.target))}::jsonb) t WHERE NOT EXISTS(SELECT FROM mailbox_addresses a WHERE a.workspace_id=${w} AND (a.address=t OR a.mailbox_id=t)) LIMIT 1`,
+      sql`${missingTargets(w, c.attachments.filter(a => !stale.has(a.target + ':' + a.ritual)).map((a) => a.target))} LIMIT 1`,
     )
   ).rows[0];
   if (invalid) throw await unknownTarget(tx, w, invalid.t, 'attachments');
@@ -243,12 +246,12 @@ export async function save(tx: DbExecutor, c: Ctx, w: string, input: Config, ver
   const bindingKey=(b:Config['attachments'][number])=>'attachment:'+b.target+':'+b.ritual;
   let config = await normalize(tx, w, input);
   await ownOptIns(tx, w, config, prior?.config);
-  // Attachments to an address deleted since (deletes before they detached rules left them) don't block a save. They
+  // Attachments left after a route or address was deleted don't block a save. They
   // are dropped, except for an approval, which keeps another owner's bindings as they were; a new attachment to a
-  // missing address is still refused.
+  // missing target is still refused.
   const saved = new Set((prior?.config.attachments ?? []).map(bindingKey));
   const kept = [...new Set(config.attachments.filter(a => saved.has(bindingKey(a))).map(a => a.target))];
-  const gone = new Set(kept.length ? (await tx.execute<{ t: string }>(sql`SELECT t FROM jsonb_array_elements_text(${JSON.stringify(kept)}::jsonb) t WHERE NOT EXISTS(SELECT FROM mailbox_addresses a WHERE a.workspace_id=${w} AND (a.address=t OR a.mailbox_id=t))`)).rows.map(r => r.t) : []);
+  const gone = new Set(kept.length ? (await tx.execute<{ t: string }>(missingTargets(w, kept))).rows.map(r => r.t) : []);
   if (gone.size && !c.get('actor').grantId) config = { ...config, attachments: config.attachments.filter(a => !(gone.has(a.target) && saved.has(bindingKey(a)))) };
   const unchanged = new Set((prior?.config.rituals ?? []).filter(r => config.rituals.some(x => x.key === r.key && x.source === r.source)).map(r => r.key));
   const p = await prepare(tx, w, config, unchanged, new Set(config.attachments.filter(a => gone.has(a.target) && saved.has(bindingKey(a))).map(a => a.target + ':' + a.ritual))),
@@ -612,6 +615,8 @@ type TargetRow = { address: string; mailbox_id: string; kind: string };
  * the ones it can use: each address with its inbox ID, the first ten, and how to make one when there are none.
  */
 async function unknownTarget(tx: DbExecutor, w: string, target: string, field: string) {
+  if (field === 'attachments' && target.startsWith('rte_') && !target.includes('@'))
+    return new ApiError(422, 'UNKNOWN_TARGET', `No route ${target} in this workspace. Choose an ID from GET /v1/routing/routes.`, field);
   const { rows } = await tx.execute<{ address: string; mailbox_id: string; total: number }>(sql`SELECT a.address,a.mailbox_id,count(*) OVER()::int AS total FROM mailbox_addresses a
     JOIN mailboxes m ON m.id=a.mailbox_id AND m.workspace_id=a.workspace_id WHERE a.workspace_id=${w} AND a.kind='primary' AND (m.delete_after IS NULL OR m.delete_after>now()) ORDER BY a.address LIMIT 10`);
   const valid = rows.map(r => `${r.address} (${r.mailbox_id})`), more = (rows[0]?.total ?? 0) - rows.length;

@@ -1,6 +1,6 @@
 # Rules, Endpoints and AI decisions
 
-A **rule** is a short script that runs when mail reaches an inbox or address. It reads the message and chooses its **actions**: deliver it to another inbox, call an endpoint, label it, junk it, block it. An **endpoint** is a named Slack, Discord, webhook or forward target that rules call by name; a route can also deliver to a webhook or forward directly. An **AI decision** is a question a rule asks Nightmail's AI about the message; the answer comes back as a plain score or boolean.
+A **rule** is a short script that runs when mail reaches an inbox, address or route. It reads the message and chooses its **actions**: deliver it to another inbox, call an endpoint, label it, junk it, block it. An **endpoint** is a named Slack, Discord, webhook or forward target that rules call by name; a route can also deliver to a webhook or forward directly. An **AI decision** is a question a rule asks Nightmail's AI about the message; the answer comes back as a plain score or boolean.
 
 ![A rule's page: its name, the addresses it runs on, Save, and its code with live checks](images/rules/editor.png)
 
@@ -19,7 +19,7 @@ Rules were called rituals, and AI decisions omens, until November 2026. The `/v1
 | Thing | What it is | Where it lives |
 |---|---|---|
 | Rule | A script with one default function `route(email, ctx)`. Deterministic: no clock, randomness, loops or network. | Saved by key in a versioned workspace config (`applyRules`, `saveRule`). |
-| Attachment | Runs a rule on mail to a target: an inbox ID (`mbx_…`) or an address. Ordered; up to 10 per target. | Same config (`attachRules`). |
+| Attachment | Runs a rule on mail to a target: an inbox ID (`mbx_…`), an address or a route ID (`rte_…`). Ordered; up to 10 per target. | Same config (`attachRules`). |
 | Recipe | A ready-made rule with one or two fields, such as Post to Slack or Block senders. It writes an ordinary script; the rule keeps `recipe: { id, params }` while its source is what the recipe wrote. | `listRuleRecipes`, `createRuleFromRecipe`, `updateRuleFromRecipe`. |
 | Endpoint | A named target: `slack`, `discord`, `webhook` or `forward`. Credentials and URLs stay in the endpoint; scripts only name it. | `/v1/endpoints`. |
 | AI decision | A literal question in a rule, such as `"Is the sender asking for a refund?"`. One AI call per message answers every question; scripts get numbers or booleans. | Declared in the source with `decisions(…)`; asked only for domains or routes opted in with `setDecisionOptIns`. |
@@ -53,7 +53,7 @@ A recipe is a sentence with blanks. Filling them in writes the rule's script, an
 flowchart TD
   ses["SES receipt"] --> claim["Ingest claim<br/>loads the compiled route + rule plan<br/>(no extra database round trips)"]
   claim --> match["Routing match per recipient<br/>exact → address → pattern → subaddress → catchall → default"]
-  match --> pick["Attached rules for the recipient's<br/>inbox and address, in order (≤ 10)"]
+  match --> pick["Attached rules for the recipient's<br/>inbox, address and route, in order (≤ 10)"]
   pick --> asks{"Any AI decisions and the domain<br/>or route opted in?"}
   asks -- yes --> ai["One AI call per message:<br/>every question at once, closed schema"]
   asks -- no --> run
@@ -178,7 +178,9 @@ The full, typed list for your workspace (including your endpoint names, inbox ke
 | `addr.matches(address, pattern)` | Glob on addresses: `"*@example.com"`, `"billing+*@acme.io"`. |
 | `text.snippet(text, maxChars)` | First `maxChars` characters (≤ 4,096). |
 
-The first rule that takes an action stops the chain for that target unless its attachment sets `continue: true`.
+To apply one rule to a wildcard or catch-all, use the route's ID from `GET /v1/routing/routes` as the attachment's `target`. For example, `{"rule":"triage","target":"rte_…"}` runs for each recipient for which that route wins. An exact match that takes precedence skips the wildcard's rule. Editing the route keeps the binding. Recreating it gives it a new ID and requires a new binding. Recipe creation still takes inbox IDs or addresses.
+
+Nightmail takes matching attachments in config order, runs a given rule at most once per recipient and considers at most ten distinct rules per recipient. The first rule that takes an action stops the chain for that recipient unless its attachment sets `continue: true`.
 
 ### Calling endpoints
 

@@ -57105,6 +57105,39 @@ ${Array.from({length:6},(_,i)=>`<tr><td id="templateSection${i+2}" style="paddin
           assert.ok(Buffer.byteLength(banePayload.data.message.text) + Buffer.byteLength(banePayload.data.message.html) <= BODY_LIMIT);
         }
       });
+      await t.test('rules: a route attachment follows the winning route ID across recipients and saves', async () => {
+        const path = '/v1/rules', match = 'tickets-*@receive.example', exact = 'tickets-desk@receive.example';
+        const wildcard = await route(match, [box.id]), override = await route(exact, [box.id]);
+        const config = (target: string) => ({
+          rules: [{ key: 'triage', source: 'export default function route(email){block()}' }],
+          attachments: [{ target, rule: 'triage' }],
+        });
+        let pattern = wildcard;
+        try {
+          error(await local('PUT', path, config('rte_unknown')), 422, 'UNKNOWN_TARGET');
+          await call('PUT', path, config(wildcard.id));
+          const saved = await call('PUT', path + '/attachments', { attachments: config(wildcard.id).attachments });
+          assert.equal(saved.config.attachments[0].target, wildcard.id);
+          const recipients = ['tickets-one@receive.example', exact, 'tickets-two@receive.example'];
+          const preview = await call('POST', path + '/test', { mime: `To: ${recipients.join(', ')}\r\nSubject: triage\r\n\r\nHello` });
+          assert.deepEqual(preview.recipients.map((r: Json) => r.dropped), [true, false, true]);
+          const delivered = await ingest('rules-by-route', recipients);
+          assert.deepEqual(delivered.routing.recipients.filter((r: Json) => r.dropped).map((r: Json) => r.address).sort(), [recipients[0], recipients[2]]);
+          await call('PATCH', '/v1/routing/routes/' + wildcard.id, { enabled: false });
+          const paused = await ingest('rules-after-disable', [recipients[0]!]);
+          assert.equal(paused.routing.recipients[0].dropped, false);
+          await call('DELETE', '/v1/routing/routes/' + wildcard.id);
+          pattern = await route(match, [box.id]);
+          assert.notEqual(pattern.id, wildcard.id);
+          const replacement = await ingest('rules-after-replace', [recipients[0]!]);
+          assert.equal(replacement.routing.recipients[0].dropped, false);
+          await call('PUT', path, config(wildcard.id));
+          assert.deepEqual((await call('GET', path)).config.attachments, []);
+        } finally {
+          await call('PUT', path, {});
+          for (const r of [pattern, override]) await call('DELETE', '/v1/routing/routes/' + r.id);
+        }
+      });
       await t.test('routing: junk reaches only webhooks with junk include, as message.junk', async () => {
         await call('PATCH', '/v1/inbound/policy', { spam: 'store' });
         await call('PATCH', '/v1/routing/routes/support', { to: [box.id, hook.id, inbound.id] });
