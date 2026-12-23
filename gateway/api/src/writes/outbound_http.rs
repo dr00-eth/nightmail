@@ -1835,7 +1835,7 @@ fn bane_payload(
         );
         out.push_str(&created);
         out.push_str(
-            r#","authentication":{"dmarc":null},"text":"Test delivery","html":"","bodyTruncated":false,"attachments":[]}"#,
+            r#","authentication":{"dmarc":null},"text":"Test delivery","html":"","bodyTruncated":false,"attachmentCount":0,"attachments":[]}"#,
         );
     }
     if with_raw {
@@ -1881,7 +1881,7 @@ fn inbound_payload(
     );
     out.push_str(RAW_JSON);
     out.push_str(
-        r#","attachments":[],"headers":{"subject":"Test delivery"}},"cleanedContent":{"html":null,"text":"Test delivery","hasHtml":false,"hasText":true,"attachments":[],"headers":{"subject":"Test delivery"}}},"endpoint":{"id":"#,
+        r#","attachments":[],"headers":{"subject":"Test delivery"}},"attachmentCount":0,"cleanedContent":{"html":null,"text":"Test delivery","hasHtml":false,"hasText":true,"attachments":[],"headers":{"subject":"Test delivery"}}},"endpoint":{"id":"#,
     );
     out.push_str(&quoted(endpoint_id));
     out.push_str(",\"name\":");
@@ -2801,6 +2801,7 @@ mod tests {
                     "text": "Test delivery",
                     "html": "",
                     "bodyTruncated": false,
+                    "attachmentCount": 0,
                     "attachments": [],
                 },
                 "raw": "From: Nightmail <sender@example.org>\r\nTo: recipient@example.org\r\nSubject: Test delivery\r\n\r\nTest delivery",
@@ -2860,6 +2861,7 @@ mod tests {
                         "attachments": [],
                         "headers": { "subject": "Test delivery" },
                     },
+                    "attachmentCount": 0,
                     "cleanedContent": {
                         "html": null,
                         "text": "Test delivery",
