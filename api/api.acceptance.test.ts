@@ -57105,6 +57105,48 @@ ${Array.from({length:6},(_,i)=>`<tr><td id="templateSection${i+2}" style="paddin
           assert.ok(Buffer.byteLength(banePayload.data.message.text) + Buffer.byteLength(banePayload.data.message.html) <= BODY_LIMIT);
         }
       });
+      await t.test('routing: both webhook formats expose the stored attachment metadata and signal incomplete parsing', async () => {
+        const { deliverInboundWebhook } = await import('./src/mailbox/inbound/webhook.js');
+        const mid = 'webhook-attachment';
+        raw.set(mid, Buffer.from([
+          'From: Agent <a@example.org>', 'Subject: attachment', 'Message-ID: <webhook-attachment@example.org>',
+          'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="a-boundary"', '',
+          '--a-boundary', 'Content-Type: text/plain', '', 'Hello',
+          '--a-boundary', 'Content-Type: image/jpeg', 'Content-Disposition: attachment; filename="photo.jpg"',
+          'Content-Transfer-Encoding: base64', '', Buffer.alloc(1600000, 1).toString('base64').match(/.{1,76}/g)!.join('\r\n'), '--a-boundary--', '',
+        ].join('\r\n')));
+        await submit(mid, ['unknown@receive.example']);
+        await run('mailbox.ingest', { sesMessageId: mid });
+        const { id: messageId } = (await db.query('SELECT id FROM mail_messages WHERE workspace_id=$1 AND ses_message_id=$2', [wid, mid])).rows[0];
+        const detail = await call('GET', '/v1/inbound/messages/' + messageId);
+        assert.equal(detail.attachmentCount, 1);
+        const secret = (await db.query('SELECT encrypted_secret FROM mailbox_webhooks WHERE id=$1', [inbound.id])).rows[0].encrypted_secret;
+        const previous = runtime.webhookFetch;
+        const render = async (format: string) => {
+          let result: Json = {};
+          runtime.webhookFetch = async (_, init) => { result = JSON.parse(String(init.body)); return { status: 204 }; };
+          try {
+            await deliverInboundWebhook(runtime, wid, {
+              delivery_id: unique('mwd'), generation: 0, event_id: mid, synthetic: false,
+              webhook_id: inbound.id, url: 'https://hooks.example.org/parts', format, include: ['message'],
+              encrypted_secret: secret, encrypted_headers: null,
+              payload: { id: mid, type: 'message.received', messageId, data: {} },
+            });
+            return result.email ?? result.data.message;
+          } finally { runtime.webhookFetch = previous; }
+        };
+        for (const format of ['inbound', 'bane']) {
+          const message = await render(format);
+          const files = message.parsedData?.attachments ?? message.attachments;
+          assert.equal(files.length, 1);
+          assert.equal(files[0].filename, 'photo.jpg');
+          assert.equal(files[0].size, 1600000);
+          assert.ok((files[0].url ?? files[0].downloadUrl).endsWith('/parts/' + detail.attachments[0].id));
+          assert.equal(message.attachmentCount, 1);
+        }
+        await db.query('UPDATE mail_messages SET body_truncated=true WHERE workspace_id=$1 AND id=$2', [wid, messageId]);
+        assert.equal((await render('inbound')).bodyTruncated, true);
+      });
       await t.test('routing: junk reaches only webhooks with junk include, as message.junk', async () => {
         await call('PATCH', '/v1/inbound/policy', { spam: 'store' });
         await call('PATCH', '/v1/routing/routes/support', { to: [box.id, hook.id, inbound.id] });

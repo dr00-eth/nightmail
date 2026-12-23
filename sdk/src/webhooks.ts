@@ -86,6 +86,10 @@ export interface InboundWebhookPayload {
     recipient: string;
     /** Every envelope recipient in this workspace, including Bcc. */
     envelopeRecipients: string[];
+    /** Parts stored by the parser. Unparsed mail can have additional files in the raw MIME. */
+    attachmentCount?: number;
+    bodyTruncated?: boolean;
+    messageUrl?: string;
     subject: string;
     receivedAt: string;
     threadId: string | null;
@@ -103,7 +107,7 @@ export interface InboundWebhookPayload {
       references?: string[];
       textBody: string | null;
       htmlBody: string | null;
-      /** The original MIME up to 2 MiB; otherwise null, and rawUrl downloads it. */
+      /** The original MIME when it fits the signed payload; otherwise null with a rawUrl. */
       raw: string | null;
       rawUrl?: string;
       attachments: InboundAttachment[];

@@ -231,6 +231,8 @@ Every address is an inbox. It has folders, UIDs and one writer for its thread an
 
 Endpoints and webhooks are one model. Every endpoint, whatever its type, is one row with one ID (`mwh_…` for a webhook, `con_…` for Slack, Discord and forwards); a webhook's `key` is its endpoint name. `/v1/endpoints` lists and changes named endpoints of every type, and `/v1/inbound/webhooks` lists and changes webhooks, named or not. Both share the same validation, locks, caps (32 active webhooks with event subscriptions and 500 active route-only webhooks — paused webhooks don't count; 500 Slack, Discord and forward endpoints — paused rows do count), in-use checks, and pause/resume behavior. See [/docs/endpoints.md](/docs/endpoints.md).
 
+The embedded message (or `email` in the inbound format) reports `attachmentCount`, the number of stored parts. Compare it with the attachment array length and fetch the message by ID if they differ. When `bodyTruncated` is true, parsing may be incomplete. Even a zero count then does not rule out files in the original MIME.
+
 Attachments follow their message. A webhook payload's attachment link (`downloadUrl` in the inbound format, `url` in a nightmail message's attachments) is `downloadInboundAttachment`: it answers `307` to a download link that works for five minutes. Any credential that can read the message can follow it, by the same rule as `getInboundAttachment`: an inbound key for the address the mail reached, a member's session or an agent token. `rawUrl` is the delivery record (raw MIME names every recipient), so it needs access to every address: an owner or admin session, or an unrestricted manage API key.
 
 ```sh

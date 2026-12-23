@@ -1,3 +1,4 @@
+import { attachmentRows, attachmentView, type AttachmentMetadata } from './attachment-rows.js';
 import { and, eq, sql } from 'drizzle-orm';
 import { ApiError, lazyModule } from '../../core/errors.js';
 import { id } from '../../core/http.js';
@@ -63,6 +64,7 @@ type RenderMessage = Pick<
   | 'spam'
   | 'verdicts'
   | 'envelopeTo'
+  | 'attachmentCount'
   | 'bodyTruncated'
 >;
 const EXAMPLE: { message: RenderMessage; raw: string } = {
@@ -88,6 +90,7 @@ const EXAMPLE: { message: RenderMessage; raw: string } = {
     spam: false,
     verdicts: {},
     envelopeTo: ['recipient@example.org'],
+    attachmentCount: 0,
     bodyTruncated: false,
   },
   raw: `From: ${productName} <sender@example.org>\r\nTo: recipient@example.org\r\nSubject: Test delivery\r\n\r\nTest delivery`,
@@ -148,6 +151,7 @@ function inboundPayload(m: RenderMessage, parts: Part[], raw: string | null, roo
         headers,
         priority: priority(headers),
       },
+      attachmentCount: m.attachmentCount,
       cleanedContent: { html: cleaned, text: m.text, hasHtml: cleaned !== null, hasText: !!m.text, attachments, headers },
     },
     endpoint: { ...endpoint, type: 'webhook' as const },
@@ -172,6 +176,7 @@ function banePayload(event: Event, m: RenderMessage, parts: Part[], raw: string 
     text: text.value,
     html: html.value,
     bodyTruncated: m.bodyTruncated || text.truncated || html.truncated,
+    attachmentCount: m.attachmentCount,
     attachments: parts.map((p) => ({ ...p, url: `${root}/parts/${encodeURIComponent(p.id)}` })),
   };
   return {
@@ -184,7 +189,7 @@ async function loadMessage(runtime: Runtime, w: string, messageId: string, withR
   const [row] = await runtime.db
     .select({
       message: mailMessages,
-      parts: sql<Part[]>`coalesce((SELECT jsonb_agg(jsonb_build_object('id',a.id,'filename',a.filename,'contentType',a.content_type,'contentId',a.content_id,'size',a.size_bytes,'contentDisposition',a.disposition) ORDER BY a.id) FROM mail_attachments a WHERE a.workspace_id=${w} AND a.message_id=${messageId}),'[]')`,
+      parts: sql<AttachmentMetadata[]>`${attachmentRows()}`,
     })
     .from(mailMessages)
     .where(and(eq(mailMessages.workspaceId, w), eq(mailMessages.id, messageId), retainedMail()));
@@ -203,7 +208,11 @@ async function loadMessage(runtime: Runtime, w: string, messageId: string, withR
       return (await object.Body?.transformToString()) ?? null;
     });
   }
-  return { message: row.message as RenderMessage, parts: row.parts, raw };
+  const parts = row.parts.map(file => {
+    const { disposition, ...metadata } = attachmentView(file);
+    return { ...metadata, contentDisposition: disposition };
+  });
+  return { message: row.message as RenderMessage, parts, raw };
 }
 async function send(runtime: Runtime, w: string, h: ClaimedWebhook, secret: string, example?: typeof EXAMPLE, bypassBreaker = false) {
   const event = h.payload as Event,
@@ -220,7 +229,7 @@ async function send(runtime: Runtime, w: string, h: ClaimedWebhook, secret: stri
     if (format === 'inbound') {
       const text = truncateUtf8(message.text ?? '', BODY_INLINE_LIMIT),
         html = truncateUtf8(message.html ?? '', text.truncated ? 0 : BODY_INLINE_LIMIT - text.bytes);
-      const truncated = text.truncated || html.truncated;
+      const truncated = message.bodyTruncated || text.truncated || html.truncated;
       const compact = { ...message, text: message.text === null ? null : text.value, html: message.html === null ? null : html.value };
       const body = inboundPayload(compact, parts, raw, root, event.data.recipients?.[0] ?? message.envelopeTo[0] ?? message.to[0]?.address ?? '', {
         id: h.webhook_id,

@@ -1,3 +1,4 @@
+import { attachmentRows, attachmentView, type AttachmentMetadata } from './attachment-rows.js';
 import type {Verdicts} from '../../db/mailbox.js';
 import { mailObjectUrl } from '../object-route.js';
 import { boundMailBucket, isS3Bucket } from '../objects.js';
@@ -352,14 +353,7 @@ export async function signedUrl(runtime: Runtime,wid:string, kind:'raw'|'att', r
     return { url: await getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: key, ResponseContentDisposition: disposition }), { expiresIn: 300 }), expiresAt: new Date(Date.now() + 300_000).toISOString() };
   } finally { if(!client)s3.destroy(); }
 }
-type AttachmentMetadata = Pick<typeof mailAttachments.$inferSelect, 'id' | 'filename' | 'contentType' | 'sizeBytes' | 'disposition' | 'contentId'>;
 type DeliveryAttachment = AttachmentMetadata & Pick<typeof mailAttachments.$inferSelect, 'bucket' | 'storageKey' | 'sourceId'>;
-// Read only the selected, visible message's attachments, in its snapshot and existing ID order.
-const attachmentRows = (storage = sql``) => sql`coalesce((SELECT jsonb_agg(jsonb_build_object(
-    'id', ${mailAttachments.id}, 'filename', ${mailAttachments.filename}, 'contentType', ${mailAttachments.contentType},
-    'sizeBytes', ${mailAttachments.sizeBytes}, 'disposition', ${mailAttachments.disposition}, 'contentId', ${mailAttachments.contentId}${storage}
-  ) ORDER BY ${mailAttachments.id}) FROM ${mailAttachments} WHERE ${mailAttachments.messageId}=${messages.id}), '[]'::jsonb)`;
-const attachmentView = (f: AttachmentMetadata) => ({id:f.id,filename:f.filename,contentType:f.contentType,size:f.sizeBytes,disposition:f.disposition,contentId:f.contentId});
 type DeliveryMessage = Pick<typeof messages.$inferSelect, 'id' | 'workspaceId' | 'direction' | 'verdicts' | 'region' | 'rawBucket' | 'rawKey' | 'lifecycle' | 'createdAt' | 'receivedAt'>;
 async function deliveryLinks(runtime: Runtime, row: DeliveryMessage, files: DeliveryAttachment[]) {
   const rawExpiresAt=row.rawKey&&row.lifecycle!=='kept'?new Date(Math.min(Date.parse(row.createdAt),Date.parse(row.receivedAt))+90*86400000).toISOString():null;
