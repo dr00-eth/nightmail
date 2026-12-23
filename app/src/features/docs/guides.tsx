@@ -362,7 +362,7 @@ export const guides: Guide[] = [
     body: () => <>
       <Section title="Headers">
         <Table head={['Header', 'Value']} rows={[
-          [<code key="h">Webhook-Id</code>, 'Event ID; deduplicate on this'],
+          [<code key="h">Webhook-Id</code>, 'Same on every retry; deduplicate on this'],
           [<code key="h">Webhook-Timestamp</code>, 'Unix seconds; reject older than 5 min'],
           [<code key="h">Webhook-Signature</code>, <><code>v1,&lt;base64 HMAC-SHA256&gt;</code> of <code>{'{id}.{timestamp}.{raw body}'}</code></>],
         ]} />
@@ -431,8 +431,8 @@ export const guides: Guide[] = [
         <ol className="docs-steps">
           <li>Create an unrestricted <code>manage</code> API key in <Link to="/api-keys">API keys → Create key</Link>.</li>
           <li>Run the migration script as a dry run, then with <code>--apply</code>.</li>
-          <li>Verify ownership, DKIM and MAIL FROM (including its <code>mail_from</code> MX), leave the <code>receiving</code> MX alone, then re-run <code>--apply</code> until all setup steps succeed. For <code>--sending-only</code>, test sending and stop here. Keep your current receiving provider and MX.</li>
-          <li>Deploy the new webhook secret, copy IMAP mailboxes with <code>imapsync</code>, and switch MX if different (compare the actual targets, even in the same region).</li>
+          <li>Verify ownership, DKIM and MAIL FROM, including the <code>mail_from</code> MX. Keep the receiving MX in place. Rerun <code>--apply</code> until setup succeeds. For <code>--sending-only</code>, test sending and stop here.</li>
+          <li>Deploy the new webhook secret, copy IMAP mailboxes with <code>imapsync</code>, and replace the MX record with the one on the domain’s page.</li>
           <li>Test each address in <Link to="/logs?view=received">Logs → Received</Link>, then remove the domain from inbound.new.</li>
         </ol>
       </Section>
