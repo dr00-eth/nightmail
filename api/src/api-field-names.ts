@@ -378,6 +378,7 @@ export const API_FIELD_NAMES: readonly string[] = [
   "freeSentEmails",
   "freeStorageBytes",
   "from",
+  "fromAddresses",
   "fromName",
   "generatedAt",
   "grace",

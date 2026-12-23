@@ -476,7 +476,7 @@ export async function prepareFrontDoor(runtime: Runtime, a: Actor, out: Outgoing
   await timedStep(timings, 'screen', () => screenOutgoingAtAccept(runtime, a, out, decided, pre!.probation !== null, batch, runtime.db));
 }
 // A built-in domain's mail also names its recipients: send_admission checks them against its send scope and caps.
-const admissionMails = (runtime: Runtime, out: Outgoing[]): AdmissionMail[] => out.map(({ snapshot: s, duplicate, invalid, oversize }) => ({ host: s.from.split('@')[1]!.toLowerCase(), region: s.region || undefined,
+const admissionMails = (runtime: Runtime, out: Outgoing[]): AdmissionMail[] => out.map(({ snapshot: s, duplicate, invalid, oversize }) => ({ from: s.from, host: s.from.split('@')[1]!.toLowerCase(), region: s.region || undefined,
   kind: s.kind, attachments: [...new Set(s.attachments)], bodyBytes: contentBytes(s), duplicate: !!duplicate, invalid: !!invalid, oversize: !!oversize,
   ...(isBuiltinHost(runtime.config, s.from.split('@')[1]!) ? { recipients: [...s.to, ...s.cc, ...s.bcc].map(e => e.toLowerCase()) } : {}) }));
 

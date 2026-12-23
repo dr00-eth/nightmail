@@ -46108,7 +46108,7 @@ ${Array.from({length:6},(_,i)=>`<tr><td id="templateSection${i+2}" style="paddin
       // is one email, and marketing goes to one recipient, so the decision is asked directly here for 1,200.
       const [{ admission: admit, actorJson, scheduledCharges, refusal }, { sql }] = await Promise.all([import('./src/sending/admission.js'), import('drizzle-orm')]);
       const claim = unique('api-ramp-later'), later = new Date(Date.now() + 3_600_000).toISOString();
-      const asked = await admit(runtime, wid, actorJson({ keyId: 'fixture', domains: [] }), { stage: 'send', locks: 'take', mails: [{ host: domain, kind: 'marketing', attachments: [], bodyBytes: 5 }],
+      const asked = await admit(runtime, wid, actorJson({ keyId: 'fixture', domains: [] }), { stage: 'send', locks: 'take', mails: [{ from: `notice@${domain}`, host: domain, kind: 'marketing', attachments: [], bodyBytes: 5 }],
         ...scheduledCharges(runtime, [{ recipients: 1200, marketing: true, snapshot: { kind: 'marketing' } }], later), claim: { path: '/v1/emails/send', key: claim, hash: 'fixture', receipt: {} } });
       const tooLarge = refusal(runtime, (await runtime.db.execute(sql`SELECT ${asked} AS s`)).rows[0]!.s as never) as import('./src/core/errors.js').ApiError;
       assert.deepEqual([tooLarge.status, tooLarge.code, tooLarge.retryable, tooLarge.retryAfterSeconds], [429, 'RAMP_LIMIT_REACHED', true, Math.max(1, Math.ceil((next.getTime() - now.getTime()) / 1000))]);
@@ -50132,7 +50132,7 @@ ${Array.from({length:6},(_,i)=>`<tr><td id="templateSection${i+2}" style="paddin
   // A send's sender decision under its send locks (send_admission), as direct, campaign and mailbox sends make it.
   const senderRoute=async(runtime:import('./src/core/types.js').Runtime,tx:import('./src/core/types.js').DbExecutor,held:import('./src/sending/scope.js').SendScope,actor:import('./src/core/types.js').Actor,from:string,marketing=false)=>{
     const [{admission,actorJson,admitted},{sql}]=await Promise.all([import('./src/sending/admission.js'),import('drizzle-orm')]);
-    const decision=await admission(runtime,actor.workspaceId,actorJson(actor),{stage:'send',locks:held,mails:[{host:from.split('@')[1]!.toLowerCase(),kind:marketing?'marketing':'transactional',attachments:[],bodyBytes:0}]});
+    const decision=await admission(runtime,actor.workspaceId,actorJson(actor),{stage:'send',locks:held,mails:[{from,host:from.split('@')[1]!.toLowerCase(),kind:marketing?'marketing':'transactional',attachments:[],bodyBytes:0}]});
     const route=admitted(runtime,(await tx.execute<{s:import('./src/sending/admission.js').Admitted}>(sql`SELECT ${decision} AS s`)).rows[0]!.s,actor.workspaceId).mails[0]!;
     return {region:route.region,binding:route.binding};
   };
@@ -72274,6 +72274,57 @@ describe('Senders', { skip: !FIXTURE_DATABASE_URL && 'needs the fixture database
     });
   });
 
+  test('exact From assignments share a verified domain and follow ownership through admission, launch and dispatch', async t => {
+    await simulatedSesFixture(t, async ({ runtime, db, local, request, run }) => {
+      runtime.config.senders = true;
+      cleanup(t, async () => { runtime.config.senders = false; });
+      const wid = runtime.config.workspaceId, domain = domainName('shared'), a = `orders@${domain}`, b = `news@${domain}`;
+      await db.query("INSERT INTO provider_connections(id,workspace_id,region,state,kind,aws_account_id,tenant_state) VALUES ($1,$1,$2,'ready','shared','111122223333','ready')", [wid, REGION]);
+      await db.query("INSERT INTO domain_claims(name,workspace_id,connection_id,sending_state) VALUES ($1,$2,$2,'verified')", [domain, wid]);
+      const key = ok(await local('POST', '/v1/api-keys', { name: unique('shared-key'), permissions: ['read', 'send', 'manage'] }), 201).secret;
+      const create = (name: string, fromAddresses: string[]) => request('POST', '/v1/senders', key, { name, dailyLimit: 20, fromAddresses });
+      const change = (id: string, fields: Json) => request('PATCH', '/v1/senders/' + id, key, fields);
+      const send = (secret: string, from: string, extra: Json = {}) => request('POST', '/v1/emails/send', secret, mail({ from, ...extra }));
+      const first = ok(await create('First', [a, a.toUpperCase()]), 201);
+      const second = ok(await create('Second', [b]), 201);
+      assert.deepEqual(first.fromAddresses, [a]);
+      error(await create('Unknown', [`order@sub.${domain}`]), 422, 'DOMAIN_NOT_VERIFIED');
+      error(await create('Conflict', [a]), 409, 'ADDRESS_ASSIGNED');
+      error(await change(first.parentId, { fromAddresses: [b] }), 422, 'SENDER_ROOT_FIXED');
+      error(await change(first.id, { domains: [domain] }), 409, 'DOMAIN_ASSIGNED');
+      error(await change(second.id, { fromAddresses: [a] }), 409, 'ADDRESS_ASSIGNED');
+      assert.deepEqual(ok(await request('GET', '/v1/senders/' + second.id, key)).fromAddresses, [b]);
+      const childKey = ok(await request('POST', '/v1/api-keys', key, { name: unique('address-key'), senderId: first.id }), 201).secret;
+      error(await send(key, a), 403, 'SENDER_DOMAIN_NOT_ASSIGNED');
+      error(await send(childKey, b), 403, 'SENDER_DOMAIN_NOT_ASSIGNED');
+      error(await send(childKey, `orders+tag@${domain}`), 403, 'SENDER_DOMAIN_NOT_ASSIGNED');
+      error(await request('POST', '/v1/emails/batch', childKey, { emails: [mail({ from: a }), mail({ from: b })] }), 403, 'SENDER_DOMAIN_NOT_ASSIGNED');
+      const old = ok(await send(childKey, a.toUpperCase()), 202).id;
+      const other = ok(await send(key, b, { senderId: second.id }), 202).id;
+      const root = ok(await send(key, `other@${domain}`), 202).id;
+      ok(await change(first.id, { fromAddresses: [] }));
+      ok(await change(second.id, { fromAddresses: [b, a] }));
+      await run('email.dispatch');
+      await run('email.dispatch');
+      const state = async (id: string) => (await db.query('SELECT status, sender_id, error_code FROM sending_emails WHERE workspace_id=$1 AND id=$2', [wid, id])).rows[0];
+      assert.deepEqual(await state(old), { status: 'canceled', sender_id: first.id, error_code: 'SENDER_DOMAIN_NOT_ASSIGNED' });
+      assert.equal((await state(other)).status, 'accepted');
+      assert.equal((await state(root)).status, 'accepted');
+
+      const list = ok(await local('POST', '/v1/lists', { name: unique('shared-list') }), 201);
+      const contact = unique('shared-contact');
+      await db.query("INSERT INTO audience_contacts(id,workspace_id,email,marketing_consent) VALUES ($1,$2,'recipient@example.net','subscribed')", [contact, wid]);
+      await db.query('INSERT INTO audience_list_members(workspace_id,list_id,contact_id) VALUES ($1,$2,$3)', [wid, list.id, contact]);
+      const campaign = ok(await local('POST', '/v1/campaigns', { name: unique('shared'), from: a, subject: 'Shared', html: '<p>Test</p>', audience: { listId: list.id } }), 201);
+      ok(await local('POST', `/v1/campaigns/${campaign.id}/send`, { revision: campaign.revision }), 202);
+      assert.equal((await db.query('SELECT sender_id FROM sending_campaigns WHERE workspace_id=$1 AND id=$2', [wid, campaign.id])).rows[0].sender_id, second.id);
+      await run('campaign.run');
+      assert.deepEqual((await db.query('SELECT sender_id FROM sending_emails WHERE workspace_id=$1 AND campaign_id=$2', [wid, campaign.id])).rows, [{ sender_id: second.id }]);
+      await db.query('DELETE FROM domain_claims WHERE workspace_id=$1 AND name=$2', [wid, domain]);
+      assert.equal((await db.query('SELECT FROM sender_addresses WHERE workspace_id=$1 AND domain=$2', [wid, domain])).rowCount, 0);
+    });
+  });
+
   test('moving or removing a domain while an email is queued cancels it at dispatch with SENDER_DOMAIN_NOT_ASSIGNED instead of sending or looping', async t => {
     await simulatedSesFixture(t, async ({ runtime, db, local, request, run }) => {
       runtime.config.senders = true;
@@ -72496,7 +72547,7 @@ describe('Senders: sends at once on Hosted', { skip: !FIXTURE_DATABASE_URL && 'n
       const [{ admission, actorJson }, { sql }] = await Promise.all([import('./src/sending/admission.js'), import('drizzle-orm')]);
       const released = async (actor: { keyId: string; domains: string[]; senderId?: string }, host: string) =>
         (await runtime.db.execute<{ s: import('./src/sending/admission.js').Released }>(sql`SELECT ${await admission(runtime, w, actorJson(actor), {
-          stage: 'release', locks: 'none', mails: [{ host, kind: 'transactional', attachments: [], bodyBytes: 0 }] })} AS s`)).rows[0]!.s;
+          stage: 'release', locks: 'none', mails: [{ from: `hello@${host}`, host, kind: 'transactional', attachments: [], bodyBytes: 0 }] })} AS s`)).rows[0]!.s;
       // One of the child's three is spent: two are left, until that mail's day resets.
       const asChild = await released({ keyId: 'fixture', domains: [], senderId: child }, domain);
       assert.deepEqual([asChild.allowed, asChild.senderLeft], [true, 2]);

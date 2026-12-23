@@ -439,7 +439,8 @@ const CLAIM_GROUP_SQL: &str = r##"WITH lock_cfg AS MATERIALIZED (
       SELECT 1 FROM pinned_routes r WHERE r.workspace_id=x.workspace_id AND r.host=split_part(x.sender,'@',2) AND r.region=$6 AND r.verified AND r.binding=x.binding
         AND r.connection IS NOT NULL AND r.connection->>'paused_at' IS NULL AND (r.connection->>'kind'='byo' OR r.connection->>'tenant_state'='ready')
         AND r.connection->>'feedback_topic_arn' IS NOT DISTINCT FROM x.feedback_topic) END AS binding_ok,
-    ((SELECT cr.sender_id FROM claim_rows cr WHERE cr.workspace_id = x.workspace_id AND cr.name = ANY(ch.names) ORDER BY length(cr.name) DESC LIMIT 1)
+    (coalesce((SELECT sa.sender_id FROM sender_addresses sa WHERE sa.workspace_id=x.workspace_id AND sa.address=lower(x.sender)),
+      (SELECT cr.sender_id FROM claim_rows cr WHERE cr.workspace_id = x.workspace_id AND cr.name = ANY(ch.names) ORDER BY length(cr.name) DESC LIMIT 1))
       IS NOT DISTINCT FROM (SELECT se.sender_id FROM sending_emails se WHERE se.workspace_id = x.workspace_id AND se.id = x.id)) AS sender_domain_ok,
     (x.campaign_id IS NULL OR EXISTS (SELECT 1 FROM campaign_state c WHERE c.workspace_id = x.workspace_id AND c.id = x.campaign_id AND c.state <> 'canceled')) AS campaign_allowed,
     (SELECT cause.reason FROM dest d LEFT JOIN consent c USING (workspace_id,email)

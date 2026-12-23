@@ -133,7 +133,7 @@ export async function launch(runtime: Runtime, db: DbExecutor, a: Actor, campaig
   const ids = distinctAttachmentIds(draft.attachments), local = { oversize: () => oversize };
   const decide = async (locks: SendScope | 'none') => {
     const decision = await admission(runtime, a.workspaceId, actorJson(a), { stage: 'launch', locks, billable: 1, autoPause: input.pacing?.autoPause !== false,
-      mails: [{ host: draft.from.split('@')[1]!.toLowerCase(), region: campaignSendRegion(runtime, row.draft), kind: 'marketing', attachments: ids, bodyBytes: 0, oversize: !!oversize }] }, undefined, actorAssets(a, ids));
+      mails: [{ from: draft.from, host: draft.from.split('@')[1]!.toLowerCase(), region: campaignSendRegion(runtime, row.draft), kind: 'marketing', attachments: ids, bodyBytes: 0, oversize: !!oversize }] }, undefined, actorAssets(a, ids));
     const result = (await db.execute<{ s: Admitted | Refused }>(sql`SELECT ${decision} AS s`)).rows[0]!.s;
     if (result.allowed && !cfg.screen && screenedAtDispatch(runtime, result.mails[0]?.connection?.kind === 'shared', screenOverrides)) throw unavailableScreenError();
     return result;

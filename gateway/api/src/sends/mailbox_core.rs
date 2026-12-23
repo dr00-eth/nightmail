@@ -560,13 +560,12 @@ FROM mailbox_domains d LEFT JOIN LATERAL (
 WHERE d.id=$1 AND d.workspace_id=$2",
 );
 
-/// `resolveDomainSender` (`api/src/senders/gate.ts:72`): the child sender the From address's most
-/// specific domain claim is assigned to. `$1` workspace id, `$2` the host and its parents.
+/// `resolveDomainSender` (`api/src/senders/gate.ts:72`): the sender assigned the exact address or closest domain.
+/// `$1` workspace id, `$2` the From address, `$3` its host.
 static SENDER: Statement = Statement::read(
     "send_r8b_mbx_sender",
-    &[Type::TEXT, Type::TEXT_ARRAY],
-    "SELECT dc.sender_id FROM domain_claims dc WHERE dc.workspace_id = $1
-  AND dc.name = ANY($2::text[]) ORDER BY length(dc.name) DESC LIMIT 1",
+    &[Type::TEXT, Type::TEXT, Type::TEXT],
+    "SELECT sender_for_from($1, $2, $3) AS sender_id",
 );
 
 /// `$1` workspace id, `$2` the actor, `$3` the policy, `$4` workspace id again (the probation reason).
@@ -2074,6 +2073,7 @@ async fn queue_mailbox_email(
     // The send admission decision: outside the locks a check, under them the charge.
     let (locks, statement) = pass.admission();
     let mut mail = Map::new();
+    mail.insert("from".into(), message.from.clone().into());
     mail.insert("host".into(), host_of(&message.from).to_lowercase().into());
     if let Some(region) = request.region.filter(|region| !region.is_empty()) {
         mail.insert("region".into(), region.into());
@@ -2479,12 +2479,7 @@ async fn resolve_sender(
     if host.is_empty() {
         return Ok(None);
     }
-    let labels: Vec<&str> = host.split('.').collect();
-    let names: Vec<String> = (0..labels.len())
-        .map(|from| labels.get(from..).unwrap_or_default().join("."))
-        .filter(|name| !name.is_empty())
-        .collect();
-    let values: [&(dyn ToSql + Sync); 2] = [&actor.workspace_id, &names];
+    let values: [&(dyn ToSql + Sync); 3] = [&actor.workspace_id, &message.from, &host];
     let rows = pass.query(&SENDER, &values).await?;
     match rows.first() {
         Some(row) => column(row, "sender_id"),

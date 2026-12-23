@@ -63,7 +63,11 @@ Equivalent shortcuts:
 
 #### Child-sender keys (`senderId`)
 
-Only on installations with child senders enabled. Send-only (`POST /v1/emails/send` and `/batch`) as that sender and from its assigned domains. Rejects any permission other than `send`, and rejects `domains` or `access`. Cannot sign in over SMTP. On `PATCH /v1/api-keys/{id}`, only `name` and `expiresAt` can change (`422 SENDER_KEY_FIXED` otherwise).
+Only on installations with child senders enabled. Send-only (`POST /v1/emails/send` and `/batch`) as that sender and from its assigned domains or exact From addresses. Rejects any permission other than `send`, and rejects `domains` or `access`. Cannot sign in over SMTP. On `PATCH /v1/api-keys/{id}`, only `name` and `expiresAt` can change (`422 SENDER_KEY_FIXED` otherwise).
+
+To share a verified sending domain, set `fromAddresses` when creating or updating each child. For example, give one child `["orders@example.org"]` and another `["billing@example.org"]`. The root retains unassigned addresses. Assignments are case-insensitive and exact, so `orders+returns@example.org` is separate. An assignment grants no receiving access.
+
+Each list replaces up to 50 addresses. Omit the field to keep the list or pass `[]` to release it. Remove a whole-domain assignment before sharing that domain. Release all individual addresses before assigning the whole domain to a child. A campaign resolves its sender from the From address. Queued mail is canceled if its sender no longer owns the address at dispatch.
 
 #### Agent-setup keys
 

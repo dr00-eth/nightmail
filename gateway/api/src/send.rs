@@ -593,8 +593,9 @@ impl Send {
 
     fn policy_mail(&self, out: &mut String) {
         let host = self.from.rsplit_once('@').map_or("", |(_, host)| host);
-        out.push_str("{\"host\":");
-        string_json(out, &host.to_ascii_lowercase());
+        out.push_str("{\"from\":");
+        string_json(out, &self.from);
+        member(out, "host", &host.to_ascii_lowercase());
         if let Some(region) = &self.region {
             member(out, "region", region);
         }

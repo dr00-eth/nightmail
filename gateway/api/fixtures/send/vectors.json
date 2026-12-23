@@ -75,6 +75,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -139,6 +140,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -199,6 +201,7 @@
     ],
     "policyMails": [
      {
+      "from": "hello@acme.com",
       "host": "acme.com",
       "kind": "transactional",
       "attachments": [],
@@ -263,6 +266,7 @@
     ],
     "policyMails": [
      {
+      "from": "hello@acme.com",
       "host": "acme.com",
       "kind": "transactional",
       "attachments": [],
@@ -327,6 +331,7 @@
     ],
     "policyMails": [
      {
+      "from": "hello@acme.com",
       "host": "acme.com",
       "kind": "transactional",
       "attachments": [],
@@ -391,6 +396,7 @@
     ],
     "policyMails": [
      {
+      "from": "hello@acme.com",
       "host": "acme.com",
       "kind": "transactional",
       "attachments": [],
@@ -466,6 +472,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -534,6 +541,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -607,6 +615,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -671,6 +680,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -738,6 +748,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -807,6 +818,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -874,6 +886,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -938,6 +951,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -1002,6 +1016,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -1067,6 +1082,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -1132,6 +1148,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -1197,6 +1214,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -1315,6 +1333,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -1379,6 +1398,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -1443,6 +1463,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -1507,6 +1528,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "region": "us-east-1",
       "kind": "transactional",
@@ -1572,6 +1594,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "region": "eu-west-1",
       "kind": "transactional",
@@ -1664,6 +1687,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -1737,6 +1761,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -1806,6 +1831,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -1875,6 +1901,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -1944,6 +1971,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -2014,6 +2042,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -2084,6 +2113,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -2154,6 +2184,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -2224,6 +2255,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -2293,6 +2325,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -2469,6 +2502,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -2602,6 +2636,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -2682,6 +2717,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -2759,6 +2795,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -2836,6 +2873,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -2945,6 +2983,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -3026,6 +3065,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -3099,6 +3139,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -3172,6 +3213,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -3245,6 +3287,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -3318,6 +3361,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -3391,6 +3435,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -3464,6 +3509,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -3526,7 +3572,10 @@
    "body": "{\"from\":\"sender@example.com\",\"to\":\"reader@example.net\",\"subject\":\"Hello\",\"text\":\"Hi there\",\"unsubscribe\":{\"url\":\"https://xn--abc.com/\"}}",
    "idempotencyKey": "key-unsubscribe-xn-label",
    "typescript": {
-    "schema": "invalid"
+    "schema": "valid",
+    "excluded": "contract:unsubscribeUrl",
+    "canonical": "{\"attachments\":[],\"bcc\":[],\"cc\":[],\"from\":\"sender@example.com\",\"kind\":\"transactional\",\"replyTo\":[],\"subject\":\"Hello\",\"text\":\"Hi there\",\"to\":\"reader@example.net\",\"unsubscribe\":{\"url\":\"https://xn--abc.com/\"}}",
+    "hash": "376bfe26db56640e7aa166165556db5a62890aad413e768ba922190cc05e10ec"
    }
   },
   {
@@ -3580,6 +3629,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -3686,6 +3736,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -3808,6 +3859,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -3904,6 +3956,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -3987,6 +4040,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -4072,6 +4126,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -4154,6 +4209,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -4236,6 +4292,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -4318,6 +4375,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -4483,6 +4541,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -4654,6 +4713,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -4834,6 +4894,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -4917,6 +4978,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -4993,6 +5055,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -5057,6 +5120,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -5121,6 +5185,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -5185,6 +5250,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -5249,6 +5315,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -5313,6 +5380,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -5377,6 +5445,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -5441,6 +5510,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -5505,6 +5575,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -5579,6 +5650,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -5648,6 +5720,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -5712,6 +5785,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -5781,6 +5855,7 @@
     ],
     "policyMails": [
      {
+      "from": "Sender@Example.COM",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -5845,6 +5920,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -5917,6 +5993,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -5989,6 +6066,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -6053,6 +6131,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -6165,6 +6244,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -6229,6 +6309,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -6293,6 +6374,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -6357,6 +6439,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -6804,6 +6887,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -6869,6 +6953,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -6942,6 +7027,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -7025,6 +7111,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -7086,6 +7173,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -7151,6 +7239,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -7216,6 +7305,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -7281,6 +7371,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -7362,6 +7453,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -7435,6 +7527,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -7627,6 +7720,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -7713,6 +7807,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -7777,6 +7872,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -7841,6 +7937,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -7905,6 +8002,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -7969,6 +8067,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -8033,6 +8132,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -8097,6 +8197,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -8169,6 +8270,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -8233,6 +8335,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -8305,6 +8408,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -8377,6 +8481,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -8601,6 +8706,7 @@
     ],
     "policyMails": [
      {
+      "from": "Sender@Example.COM",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -8665,6 +8771,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender+bounces@example.com",
       "host": "example.com",
       "kind": "transactional",
       "attachments": [],
@@ -8729,6 +8836,7 @@
     ],
     "policyMails": [
      {
+      "from": "sender@mail.example.com",
       "host": "mail.example.com",
       "kind": "transactional",
       "attachments": [],

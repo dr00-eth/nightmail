@@ -527,10 +527,10 @@ fn refusal(
                 sender.filter(|sender| !sender.is_empty()),
             ) {
                 (Some(owner), _) => format!(
-                    "This domain is assigned to sender {owner}: send as that sender (senderId, or a key made for it)."
+                    "This From address is assigned to sender {owner}: send as that sender (senderId, or a key made for it)."
                 ),
                 (None, Some(sender)) => format!(
-                    "This domain isn't assigned to sender {sender}: it sends only from its own domains (updateSender domains)."
+                    "This From address isn't assigned to sender {sender}: check its domains and fromAddresses in updateSender."
                 ),
                 (None, None) => "This domain isn\u{2019}t assigned to a sender.".to_owned(),
             };

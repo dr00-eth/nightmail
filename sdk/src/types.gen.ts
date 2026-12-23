@@ -8131,6 +8131,10 @@ export type Sender = {
      */
     dailyLimit: number | null;
     /**
+     * Exact From addresses on verified, shared domains. Replaces this child’s list. Plus tags are distinct.
+     */
+    fromAddresses?: Array<string>;
+    /**
      * The domains assigned to it. The root’s is empty: it sends from every domain not assigned to a child.
      */
     domains: Array<string>;
@@ -8156,6 +8160,10 @@ export type CreateSender = {
      * Domains of this workspace (domain names, as createDomain added them) assigned to it: their mail then goes only through it. Replaces what it had; a domain assigned to another child is refused (409 DOMAIN_ASSIGNED).
      */
     domains?: Array<string>;
+    /**
+     * Exact From addresses on verified, shared domains. Replaces this child’s list. Plus tags are distinct.
+     */
+    fromAddresses?: Array<string>;
 };
 
 export type UpdateSender = {
@@ -8176,6 +8184,10 @@ export type UpdateSender = {
      * Domains of this workspace (domain names, as createDomain added them) assigned to it: their mail then goes only through it. Replaces what it had; a domain assigned to another child is refused (409 DOMAIN_ASSIGNED).
      */
     domains?: Array<string>;
+    /**
+     * Exact From addresses on verified, shared domains. Replaces this child’s list. Plus tags are distinct.
+     */
+    fromAddresses?: Array<string>;
 };
 
 export type BindMcpConnectionData = {

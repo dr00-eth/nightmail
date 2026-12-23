@@ -288,7 +288,7 @@ async fn a_refusal_names_its_item_and_a_batch_wide_one_names_none() {
             r#"{"allowed":false,"billing":null,"code":"SENDER_DOMAIN_NOT_ASSIGNED","item":2,"owner":"snd_a1","sender":null}"#,
             403,
             "SENDER_DOMAIN_NOT_ASSIGNED",
-            "This domain is assigned to sender snd_a1: send as that sender (senderId, or a key made for it).",
+            "This From address is assigned to sender snd_a1: send as that sender (senderId, or a key made for it).",
             false,
             r#","field":"emails.2.from""#.to_owned(),
             None,

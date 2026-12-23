@@ -27,7 +27,7 @@ import { RAMP } from '../standing-model.js';
  */
 export type Stage = 'send' | 'launch' | 'reserve' | 'release' | 'prepare';
 /** One message as admission sees it. `invalid` and `oversize` are TypeScript's own findings, reported after every rule. */
-export type AdmissionMail = { host: string; region?: string; kind: 'transactional' | 'marketing'; attachments: string[]; bodyBytes: number; duplicate?: boolean; invalid?: boolean; oversize?: boolean;
+export type AdmissionMail = { from: string; host: string; region?: string; kind: 'transactional' | 'marketing'; attachments: string[]; bodyBytes: number; duplicate?: boolean; invalid?: boolean; oversize?: boolean;
   /** A built-in domain's mail (builtin-domain.ts): every recipient, lowercased, for its send scope and caps. */
   recipients?: string[] };
 export type AdmittedAsset = { id: string; size: number; contentId: string | null; contentType: string };
@@ -80,7 +80,7 @@ export function scheduledCharges(runtime: Runtime, mails: Parameters<typeof char
 export type AdmissionRequest = {
   /** take: the statement takes the send locks itself; a SendScope: the caller holds them (send-scope.ts); none: a check
    * outside the send locks, which locks only the sender claim it reads. */
-  stage: Stage; locks: 'take' | 'none' | SendScope; mails?: (AdmissionMail & { from?: string; binding?: SendingBinding })[]; cost?: number; marketing?: number; billable?: number;
+  stage: Stage; locks: 'take' | 'none' | SendScope; mails?: (AdmissionMail & { binding?: SendingBinding })[]; cost?: number; marketing?: number; billable?: number;
   /** A send's `kind: "marketing"` recipients, for the ramp's hourly ceiling (charges). */
   ramp?: typeof RAMP_POLICY & { recipients: number; scheduled?: boolean; at?: string };
   /** The idempotency claim, made first by a statement that admits by itself. */
@@ -151,8 +151,8 @@ export function refusal(runtime: Runtime, d: Refused, local: { batch?: boolean; 
     case 'SENDER_NOT_FOUND': return new ApiError(404, 'NOT_FOUND', 'Sender was not found.', 'senderId');
     case 'SENDER_PAUSED': return new ApiError(403, d.code, `Sender ${d.sender} is paused: its mail is refused until it is resumed (updateSender status active). Other senders are unaffected.`);
     case 'SENDER_DOMAIN_NOT_ASSIGNED': return item(new ApiError(403, d.code, d.owner
-      ? `This domain is assigned to sender ${d.owner}: send as that sender (senderId, or a key made for it).`
-      : d.sender ? `This domain isn't assigned to sender ${d.sender}: it sends only from its own domains (updateSender domains).` : 'This domain isn\u2019t assigned to a sender.', 'from'));
+      ? `This From address is assigned to sender ${d.owner}: send as that sender (senderId, or a key made for it).`
+      : d.sender ? `This From address isn't assigned to sender ${d.sender}: check its domains and fromAddresses in updateSender.` : 'This domain isn\u2019t assigned to a sender.', 'from'));
     case 'SENDER_LIMIT_REACHED': {
       const resetAt = new Date(d.resetAt!).toISOString(), incoming = d.incoming ?? 0;
       const error = new ApiError(429, d.code, `Sender ${d.sender} sends to at most ${count(d.cap!)} recipients in any 24 hours; ${count(d.used ?? 0)} are used. Rolling usage expires from ${resetAt}.${incoming > d.cap! ? ' This submission exceeds its whole limit.' : ''}`, undefined, incoming <= d.cap!, resetAt);

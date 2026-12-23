@@ -7031,7 +7031,7 @@ export const listSenders = <ThrowOnError extends boolean = false>(options?: Opti
 /**
  * Create a sender
  *
- * A child sender under the root: one of your own customers, say, sending from their own domains within a daily limit carved from the workspace’s. Give its domains here or with updateSender, then send as it with senderId on sendEmail and sendEmailBatch, or with a key made for it (createApiKey senderId).
+ * A child sender under the root: one of your own customers, say, sending from their own domains within a daily limit carved from the workspace’s. Give its domains or shared-domain fromAddresses here or with updateSender, then send as it with senderId on sendEmail and sendEmailBatch, or with a key made for it (createApiKey senderId).
  */
 export const createSender = <ThrowOnError extends boolean = false>(options: Options<CreateSenderData, ThrowOnError>): RequestResult<CreateSenderResponses, CreateSenderErrors, ThrowOnError> => (options.client ?? client).post<CreateSenderResponses, CreateSenderErrors, ThrowOnError>({
     security: [
@@ -7079,7 +7079,7 @@ export const getSender = <ThrowOnError extends boolean = false>(options: Options
 /**
  * Update a sender
  *
- * Rename a sender or change its clientReference; for a child also its daily limit (a higher one must still fit under the workspace’s), its domains, or pause it (status paused: its sends are refused at once, and mail it already queued is held until it is resumed) and resume it. The root’s limit and status are the workspace’s own.
+ * Rename a sender or change its clientReference; for a child also its daily limit (a higher one must still fit under the workspace’s), its domains and fromAddresses, or pause it (status paused: its sends are refused at once, and mail it already queued is held until it is resumed) and resume it. The root’s limit and status are the workspace’s own.
  */
 export const updateSender = <ThrowOnError extends boolean = false>(options: Options<UpdateSenderData, ThrowOnError>): RequestResult<UpdateSenderResponses, UpdateSenderErrors, ThrowOnError> => (options.client ?? client).patch<UpdateSenderResponses, UpdateSenderErrors, ThrowOnError>({
     security: [

@@ -707,13 +707,11 @@ static LAUNCH_LOCK: Statement = Statement::write(
     "SELECT pg_try_advisory_xact_lock(275814, hashtext($1::text || ':' || $2::text)) AS locked",
 );
 
-/// `senders/gate.ts resolveDomainSender`: `$1` workspace, `$2` lowercase From host.
+/// `senders/gate.ts resolveDomainSender`: `$1` workspace, `$2` From address, `$3` lowercase From host.
 static DOMAIN_SENDER: Statement = Statement::write(
     "send_r8b_camp_domain_sender",
-    &[Type::TEXT, Type::TEXT],
-    "SELECT dc.sender_id FROM domain_claims dc WHERE dc.workspace_id = $1 \
-     AND (dc.name = $2 OR right($2, length(dc.name) + 1) = '.' || dc.name) \
-     ORDER BY length(dc.name) DESC LIMIT 1",
+    &[Type::TEXT, Type::TEXT, Type::TEXT],
+    "SELECT sender_for_from($1, $2, $3) AS sender_id",
 );
 
 /// `front-door.ts requiredNoticesAllowed`: `$1` workspace.
@@ -1779,6 +1777,7 @@ fn registrable_root(host: Option<&str>) -> Option<String> {
 
 /// Parsed fields of a complete `reviewable_draft!` used during launch.
 struct ReadyDraft {
+    from: String,
     host: String,
     preview_text: Option<String>,
     region: String,
@@ -1809,6 +1808,7 @@ impl ReadyDraft {
             return None;
         }
         Some(Self {
+            from: from.to_owned(),
             host,
             preview_text: map
                 .get("previewText")
@@ -3320,6 +3320,7 @@ fn launch_policy(
     oversize: bool,
 ) -> Value {
     let mut mail = Map::new();
+    mail.insert("from".into(), json!(draft.from));
     mail.insert("host".into(), json!(draft.host));
     if let Some(region) = draft.send_region(regional_sending) {
         mail.insert("region".into(), json!(region));
@@ -3509,7 +3510,7 @@ async fn launch_tx(tx: &mut WriteTx<'_>, ctx: &LaunchCtx<'_>) -> Result<Value, T
 
     let sender_id = if ctx.settings.senders {
         let host = draft.host.as_str();
-        tx.query(&DOMAIN_SENDER, &[&workspace, &host])
+        tx.query(&DOMAIN_SENDER, &[&workspace, &draft.from, &host])
             .await
             .map_err(map_db_error)?
             .first()

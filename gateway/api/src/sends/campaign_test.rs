@@ -331,8 +331,7 @@ macro_rules! not_read {
             ")\n",
             "      OR (",
             $senders,
-            " AND EXISTS (SELECT FROM domain_claims dc WHERE dc.workspace_id = c.workspace_id AND dc.sender_id IS NOT NULL\n",
-            "        AND (dc.name = f.host OR right(f.host, length(dc.name) + 1) = '.' || dc.name)))\n",
+            " AND sender_for_from(c.workspace_id, f.sender, f.host) IS NOT NULL)\n",
             "      OR coalesce(jsonb_typeof(c.draft->'unsubscribePageUrl'), 'string') <> 'string'\n",
             "      OR (NOT f.notice AND (coalesce(c.draft->>'unsubscribePageUrl', '') <> '' OR (",
             $links,
@@ -1291,6 +1290,7 @@ impl Message {
             + self.text.as_deref().map_or(0, str::len)
             + self.subject.len();
         let mut mail = json!({
+            "from": self.from,
             "host": host.to_ascii_lowercase(),
             "kind": "transactional",
             "attachments": [],
@@ -3322,6 +3322,7 @@ mod tests {
         assert_eq!(
             message.policy_mail(true),
             json!({
+                "from": message.from,
                 "host": "hosted.example",
                 "region": "us-east-1",
                 "kind": "transactional",

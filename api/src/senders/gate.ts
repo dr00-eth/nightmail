@@ -7,7 +7,7 @@ export { sendersRoute } from './paths.js';
 /** What a key bound to a child sender (api_keys.sender_id) reaches: sending now, as that child. app.ts refuses it the rest. */
 export const senderKeyRoute = (method: string, path: string) => method.toUpperCase() === 'POST' && (path === '/v1/emails/send' || path === '/v1/emails/batch');
 export const senderKeyRefusal = (senderId: string) => new ApiError(403, 'SENDER_KEY_RESTRICTED',
-  `This key belongs to sender ${senderId}: it only sends (POST /v1/emails/send and /v1/emails/batch), as that sender and from its domains. Use a workspace key for anything else.`);
+  `This key belongs to sender ${senderId}: it only sends (POST /v1/emails/send and /v1/emails/batch), as that sender and from its assigned domains or addresses. Use a workspace key for anything else.`);
 
 /** What a strict request schema answered for senderId before it was a field (app.ts invalidFields), while senders are off. */
 export const unknownSenderField = () => Object.assign(new ApiError(422, 'VALIDATION_FAILED', 'Request fields are invalid: senderId is not a supported field.', 'senderId'), { logField: '' });
@@ -39,7 +39,7 @@ export async function sendThrough(c: Ctx, a: Actor, senderId: string | undefined
 
 /**
  * The sender a campaign goes through, at its launch and for a test of it, set on the request's actor as sendThrough sets a
- * send's. Unlike a send, a campaign need not name it: it goes through the sender its From domain is assigned to, the most
+ * send's. Unlike a send, a campaign need not name it: it goes through the sender its exact From address is assigned to, then the most
  * specific of the workspace's domains the address is at (domain_claims.sender_id), or the workspace itself when that is
  * none. A senderId the caller does give is set as given (the root's ID is the workspace itself; one that is no sender of
  * this workspace is 404 NOT_FOUND) and admission, which decides again under its locks, refuses it when it is not the
@@ -63,7 +63,7 @@ export async function campaignThrough(c: Ctx, db: DbExecutor, a: Actor, from: st
 }
 
 /**
- * The child sender owning `from`'s most specific domain claim in `a.workspaceId`, when senders are on and `a` is a
+ * The child sender owning the exact `from` address or its most specific domain claim in `a.workspaceId`, when senders are on and `a` is a
  * workspace-level actor without an explicit `senderId`. Never overrides an existing `a.senderId`, so a credential bound
  * to one child sender cannot escape to another.
  */
@@ -71,10 +71,8 @@ export async function resolveDomainSender(runtime: Pick<Runtime, 'config'>, db: 
   if (!runtime.config.senders || a.senderId) return a.senderId;
   const host = from.slice(from.lastIndexOf('@') + 1).trim().toLowerCase();
   if (!host) return undefined;
-  const parts = host.split('.');
-  const names = parts.map((_, i) => parts.slice(i).join('.')).filter(Boolean);
-  const { rows: [row] } = await db.execute<{ sender_id: string | null }>(sql`SELECT dc.sender_id FROM domain_claims dc WHERE dc.workspace_id = ${a.workspaceId}
-    AND dc.name = ANY(${sql.param(names)}::text[]) ORDER BY length(dc.name) DESC LIMIT 1`);
+  const { rows: [row] } = await db.execute<{ sender_id: string | null }>(
+    sql`SELECT sender_for_from(${a.workspaceId}, ${from}, ${host}) AS sender_id`);
   return row?.sender_id ?? undefined;
 }
 

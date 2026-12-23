@@ -32,7 +32,7 @@ fn the_parameters_are_the_generated_policy_and_this_send() {
         serde_json::from_str::<Value>(&send.rows("email_1")).unwrap()
     );
     let mut expected = POLICY.clone().unwrap();
-    expected.insert("mails".into(), json!([{"host":"example.com","region":"eu-west-1","kind":"transactional","attachments":[],"bodyBytes":13,"duplicate":false,"invalid":false,"oversize":false}]));
+    expected.insert("mails".into(), json!([{"from":"Sender@Example.COM","host":"example.com","region":"eu-west-1","kind":"transactional","attachments":[],"bodyBytes":13,"duplicate":false,"invalid":false,"oversize":false}]));
     expected.insert("cost".into(), 0.into());
     expected.insert("marketing".into(), 0.into());
     expected.insert("billable".into(), 3.into());
@@ -265,12 +265,12 @@ fn a_database_code_reaches_a_log_line_only_as_a_refusal_code() {
     let decision = json!({"allowed": false, "code": "SENDER_DOMAIN_NOT_ASSIGNED", "item": 1, "owner": "snd_owner", "sender": null});
     assert_eq!(
         not_assigned(decision),
-        "This domain is assigned to sender snd_owner: send as that sender (senderId, or a key made for it)."
+        "This From address is assigned to sender snd_owner: send as that sender (senderId, or a key made for it)."
     );
     let decision = json!({"allowed": false, "code": "SENDER_DOMAIN_NOT_ASSIGNED", "item": 1, "owner": "", "sender": "snd_child"});
     assert_eq!(
         not_assigned(decision),
-        "This domain isn't assigned to sender snd_child: it sends only from its own domains (updateSender domains)."
+        "This From address isn't assigned to sender snd_child: check its domains and fromAddresses in updateSender."
     );
     let decision = json!({"allowed": false, "code": "SENDER_DOMAIN_NOT_ASSIGNED", "item": 1, "owner": null, "sender": null});
     assert_eq!(

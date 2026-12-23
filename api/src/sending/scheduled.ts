@@ -88,7 +88,7 @@ export const releaseScheduled: JobHandler = retryDatabaseFailures(async (runtime
     if (row?.status !== 'scheduled') return null;
     if (row.early) throw new JobDeferred(row.scheduledAt!);
     const s = row.snapshot, sender = row.senderId, files = [...new Set(s.attachments)], marketing = s.kind === 'marketing' || !!s.bulk;
-    const mail: AdmissionMail = { host: row.from.split('@')[1]!.toLowerCase(), region: s.requestedRegion, kind: s.kind, attachments: files, bodyBytes: contentBytes(s) };
+    const mail: AdmissionMail = { from: row.from, host: row.from.split('@')[1]!.toLowerCase(), region: s.requestedRegion, kind: s.kind, attachments: files, bodyBytes: contentBytes(s) };
     const heldSince = typeof payload.heldSince === 'string' ? Date.parse(payload.heldSince) : null;
     // Held: it stays scheduled, at the time it tries again, and its job keeps when its RAMP_HOLD_MS started (now for a pause).
     const hold = async (code: string, until: number, data: Record<string, unknown> = {}) => {

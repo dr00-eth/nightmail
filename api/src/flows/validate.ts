@@ -40,7 +40,7 @@ const SENDER_REFUSALS = new Set(['SENDER_DOMAIN_NOT_VERIFIED', 'PLATFORM_SENDER_
  */
 async function senderRefusal(runtime: Runtime, db: DbExecutor, workspaceId: string, from: string): Promise<string | null> {
   const decision = await admission(runtime, workspaceId, actorJson({ keyId: 'flow', domains: [] }), { stage: 'launch', locks: 'none', billable: 0, autoPause: true,
-    mails: [{ host: from.split('@')[1]!.toLowerCase(), kind: 'marketing', attachments: [], bodyBytes: 0 }] });
+    mails: [{ from, host: from.split('@')[1]!.toLowerCase(), kind: 'marketing', attachments: [], bodyBytes: 0 }] });
   const read = async () => (await db.execute<{ s: Admitted | Refused }>(sql`SELECT ${decision} AS s`)).rows[0]!.s;
   let d: Admitted | Refused;
   if (db === runtime.db) d = await read();
