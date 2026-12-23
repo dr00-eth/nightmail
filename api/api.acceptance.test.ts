@@ -56922,6 +56922,67 @@ ${Array.from({length:6},(_,i)=>`<tr><td id="templateSection${i+2}" style="paddin
         assert.deepEqual({ version: replay.version, recipients: replay.recipients }, received.routing);
         assert.deepEqual(replay.message, { from: 'a@example.org', subject: 'Test route-both' });
       });
+      await t.test('routing: opt-in signed deliveries isolate each matching recipient and retain identity on retry', async () => {
+        const path = '/v1/inbound/webhooks', url = 'https://hooks.example.org/by-recipient';
+        const config = { url, eventTypes: [], perRecipient: true };
+        for (const invalid of [{ format: 'inbound' }, { include: ['raw'] }, { eventTypes: ['message.received'] }, { addressIds: [box.id] }])
+          error(await local('POST', path, { ...config, ...invalid }), 422, 'INVALID_EVENT_SCOPE');
+        const separate = await call('POST', path, { ...config, include: ['message'] }, 201);
+        assert.equal(separate.perRecipient, true);
+        const personal = await route('personal-*@receive.example', [box.id, hook.id, separate.id]);
+        const skip = await route('personal-hidden@receive.example', 'drop');
+        const savedFetch = runtime.webhookFetch;
+        try {
+          for (const change of [{ include: ['raw'] }, { eventTypes: ['message.received'] }, { format: 'inbound' }])
+            error(await local('PATCH', path + '/' + separate.id, change), 422, 'INVALID_EVENT_SCOPE');
+          const recipients = ['personal-one@receive.example', 'personal-two@receive.example'];
+          const m = await ingest('per-recipient', [...recipients, skip.match]);
+          const replay = await call('POST', '/v1/routing/test', { messageId: m.id });
+          assert.deepEqual(replay.recipients, m.routing.recipients);
+          const rows = (await db.query("SELECT id,webhook_id FROM mailbox_webhook_deliveries WHERE workspace_id=$1 AND payload->>'messageId'=$2", [wid, m.id])).rows;
+          assert.equal(rows.filter(d => d.webhook_id === hook.id).length, 1);
+          const ids = rows.filter(d => d.webhook_id === separate.id).map(d => d.id);
+          assert.equal(ids.length, 2);
+          const { mailboxEventJobs } = await import('./src/mailbox/events.js');
+          const { verifyWebhook } = await import('../sdk/src/webhooks.js');
+          const posts: { body: string; headers: Headers }[] = [];
+          runtime.webhookFetch = async (_, init) => {
+            posts.push({ body: String(init.body), headers: new Headers(init.headers) });
+            return { status: posts.length === 1 ? 503 : 204 };
+          };
+          const deliver = (deliveryId: string, attempts: number) =>
+            mailboxEventJobs['mailbox.webhook']!(runtime, { deliveryId }, { id: unique('job'), workspaceId: wid, attempts });
+          await assert.rejects(deliver(ids[0], 1));
+          await deliver(ids[0], 2);
+          await deliver(ids[1], 1);
+          assert.equal(posts.length, 3);
+          assert.equal(posts[0]!.body, posts[1]!.body);
+          const seen = [];
+          for (const [i, { body, headers }] of posts.entries()) {
+            const event = JSON.parse(body), recipient = event.data.recipients[0];
+            assert.equal(await verifyWebhook(body, headers, separate.secret), true);
+            assert.equal(headers.get('webhook-id'), ids[i === 2 ? 1 : 0]);
+            assert.equal(headers.get('idempotency-key'), event.id);
+            assert.equal(headers.get('webhook-id'), event.id);
+            assert.match(event.eventId, /^mev_/);
+            assert.equal(event.data.route, personal.id);
+            assert.equal(event.data.message.id, m.id);
+            assert.deepEqual(event.data.recipients, [recipient]);
+            for (const other of [...recipients, skip.match]) if (other !== recipient) assert.ok(!body.includes(other));
+            if (i) seen.push(recipient);
+          }
+          assert.deepEqual(seen.sort(), recipients);
+          await call('POST', path + '/' + separate.id + '/test', {});
+          const sample = posts.at(-1)!;
+          assert.equal(JSON.parse(sample.body).data.test, true);
+          assert.deepEqual(JSON.parse(sample.body).data.recipients, ['recipient@example.org']);
+          assert.match(sample.headers.get('webhook-id')!, /^mwd_/);
+        } finally {
+          runtime.webhookFetch = savedFetch;
+          for (const r of [personal, skip]) await call('DELETE', '/v1/routing/routes/' + r.id);
+          await call('DELETE', path + '/' + separate.id);
+        }
+      });
       const inbound = await call(
         'POST',
         '/v1/inbound/webhooks',

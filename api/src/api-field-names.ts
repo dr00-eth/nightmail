@@ -605,6 +605,7 @@ export const API_FIELD_NAMES: readonly string[] = [
   "perHour",
   "perMinute",
   "perMonth",
+  "perRecipient",
   "perRecipientPerHour",
   "perThousand",
   "perThreadPer10Minutes",

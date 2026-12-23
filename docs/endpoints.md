@@ -86,13 +86,21 @@ Creating a webhook via `POST /v1/endpoints` creates a route-only webhook (`event
 - **Rule payload override:** Calling `endpoints.<name>(customObject)` from a rule sends `customObject` directly as the signed JSON body instead of the `message.received` envelope. Calling `endpoints.<name>()` sends the standard event.
 - **Delivery headers:**
   - `User-Agent: Nightmail-Webhooks/1.0`
-  - `Webhook-Id`: event ID (`mev_…`)
+  - `Webhook-Id`: event ID (`mev_…`) or delivery ID (`mwd_…`) for per-recipient webhooks
   - `Webhook-Timestamp`: Unix epoch seconds
   - `Webhook-Signature`: `v1,<hmac>` over `${event.id}.${timestamp}.${body}` (see [/docs/webhook-signatures.md](/docs/webhook-signatures.md))
   - `Idempotency-Key`: delivery ID (`mwd_…`), included on routed and rule deliveries
   - Inbound webhook test deliveries do **not** send `Nightmail-Test` (that header is sent on email-event `/v1/webhooks` tests only). Instead, `nightmail`-format tests set `data: { test: true }` and `inbound`-format tests use synthetic `msg_example` / `Test delivery` payloads.
 - **Secret rotation:** Call `rotateInboundWebhookSecret` to issue a new `secret` (and `verificationToken` for `inbound` format), shown once. Moving an `inbound`-format webhook to a new `url`, or switching a webhook to or from `inbound` format, rotates its secret automatically and returns the new secret once.
 - **Attachment and raw URLs in payloads:** `downloadUrl` (`inbound` format) / `url` (`nightmail` format) calls `downloadInboundAttachment` and answers `307` to a 5-minute download URL for any credential that can read the message (including an address-scoped inbound key). `rawUrl` exposes full raw MIME (all recipients) and requires an owner/admin session or unrestricted manage API key.
+
+### One signed delivery per routed recipient
+
+Create a webhook with `{"url":"https://example.org/mail","eventTypes":[],"perRecipient":true}` and use it as a route destination. If two matching envelope addresses reach the same webhook, each gets a distinct signed `Webhook-Id` (`mwd_…`). It matches `Idempotency-Key` and stays the same on retries. The default still coalesces direct deliveries to one per endpoint and message.
+
+In the signed JSON, `id` is the delivery ID, `eventId` identifies the underlying mailbox event, and `data.recipients` contains just the matched address. Use this address for routing. The optional `include: ["message"]` adds the shared message content, including its visible To and Cc headers. Rules that supply a custom body control what that body includes.
+
+The option is fixed at creation. It requires the Nightmail format, an empty event subscription list and no address filter. Raw MIME and Inbound format can reveal other envelope recipients and are unavailable in this mode. The usual junk, DMARC, hold and rule checks still apply.
 
 ## Forward confirmation and delivery
 

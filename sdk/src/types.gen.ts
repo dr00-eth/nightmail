@@ -7165,6 +7165,10 @@ export type InboundWebhookSecret = InboundWebhook & {
 };
 
 export type InboundWebhook = {
+    /**
+     * Set when creating a route-only Nightmail webhook with eventTypes []. One signed delivery per matching envelope recipient. Omitted or false keeps one per routed message. No address filter or raw MIME.
+     */
+    perRecipient?: boolean;
     id: string;
     /**
      * Write-only HTTPS endpoint. Only the last four characters are shown; omit url on update to keep the saved URL.
@@ -7258,6 +7262,10 @@ export type CreateInboundWebhook = {
         name: string;
         value: string;
     }>;
+    /**
+     * Set when creating a route-only Nightmail webhook with eventTypes []. One signed delivery per matching envelope recipient. Omitted or false keeps one per routed message. No address filter or raw MIME.
+     */
+    perRecipient?: boolean;
     /**
      * Only events for these receiving addresses; null for all.
      */

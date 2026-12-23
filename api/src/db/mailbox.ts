@@ -171,6 +171,7 @@ export const endpoints = pgTable('mailbox_webhooks', {
   url: text('url'), encryptedSecret: text('encrypted_secret'), encryptedHeaders: text('encrypted_headers'),
   name: text('name'), description: text('description').notNull().default(''),
   eventTypes: jsonb('event_types').$type<string[]>().notNull(), mailboxIds: jsonb('mailbox_ids').$type<string[] | null>(),
+  perRecipient: boolean('per_recipient').notNull().default(false),
   format: text('format').$type<'bane' | 'inbound'>().notNull().default('bane'), junk: text('junk').$type<'skip' | 'include'>().notNull().default('skip'),
   include: jsonb('include').$type<('message' | 'raw')[]>().notNull().default([]), timeoutSeconds: smallint('timeout_seconds').notNull().default(5), retryAttempts: smallint('retry_attempts').notNull().default(9),
   /** Slack and Discord: the URL; forward: the recipient address. Encrypted, bound to `<workspace>:endpoint:<id>`. */

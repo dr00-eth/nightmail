@@ -206,12 +206,21 @@ async function loadMessage(runtime: Runtime, w: string, messageId: string, withR
   return { message: row.message as RenderMessage, parts: row.parts, raw };
 }
 async function send(runtime: Runtime, w: string, h: ClaimedWebhook, secret: string, example?: typeof EXAMPLE, bypassBreaker = false) {
-  const event = h.payload as Event,
-    format = h.format ?? legacyWebhookFormat,
+  const stored = h.payload as Event & { perRecipient?: boolean; ritualBody?: unknown };
+  // One mailbox event can back several recipients. Only sign and publish the selected
+  // recipient, never other event metadata, grant dependencies or internal action IDs.
+  if (stored.perRecipient && (stored.data.recipients?.length !== 1 || !stored.data.recipients[0]))
+    throw new ApiError(422, 'INVALID_EVENT_SCOPE', 'A per-recipient delivery needs one routed recipient.');
+  const event = stored.perRecipient ? {
+    id: h.delivery_id, eventId: stored.id, type: stored.type, createdAt: stored.createdAt,
+    messageId: stored.messageId, addressId: null,
+    data: { ...(h.synthetic ? { test: true } : {}), recipients: stored.data.recipients, route: stored.data.route, subaddress: stored.data.subaddress, junk: stored.data.junk },
+  } : stored;
+  const format = h.format ?? legacyWebhookFormat,
     include = h.include ?? [];
   const headers: Record<string, string> = { 'User-Agent': webhookUserAgent };
   let payload: unknown = event;
-  if(Object.hasOwn(event,'ritualBody'))payload=(event as Event&{ritualBody:unknown}).ritualBody;
+  if(Object.hasOwn(stored,'ritualBody'))payload=stored.ritualBody;
   else if ((format === 'inbound' || include.length) && event.messageId) {
     const { message, parts, raw } = example
       ? { message: { ...EXAMPLE.message, receivedAt: event.createdAt }, parts: [], raw: EXAMPLE.raw }
@@ -270,7 +279,8 @@ export async function sendTestWebhook(runtime: Runtime, hook: EndpointRecord, in
     eventId = id('mev');
   const secret = override ? webhookSecret() : await decrypt(runtime, hook.encryptedSecret, webhookSecretBinding(hook.workspaceId, hook.id));
   const delivery: ClaimedWebhook = {
-    delivery_id: 'test',
+    delivery_id: hook.perRecipient ? id('mwd') : 'test',
+    routed: hook.perRecipient,
     generation: 0,
     event_id: eventId,
     synthetic: true,
@@ -282,7 +292,8 @@ export async function sendTestWebhook(runtime: Runtime, hook: EndpointRecord, in
     timeout_seconds: hook.timeoutSeconds,
     encrypted_secret: hook.encryptedSecret,
     encrypted_headers: override ? null : hook.encryptedHeaders,
-    payload: { id: eventId, type: 'message.received', cursor: '0', createdAt: new Date().toISOString(), addressId: null, threadId: EXAMPLE.message.threadId, messageId: EXAMPLE.message.id, data: { test: true } },
+    payload: { id: eventId, type: 'message.received', cursor: '0', createdAt: new Date().toISOString(), addressId: null, threadId: EXAMPLE.message.threadId, messageId: EXAMPLE.message.id,
+      ...(hook.perRecipient ? { perRecipient: true, data: { test: true, recipients: EXAMPLE.message.envelopeTo } } : { data: { test: true } }) },
   };
   return send(runtime, hook.workspaceId, delivery, secret, EXAMPLE);
 }

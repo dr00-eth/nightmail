@@ -204,7 +204,9 @@ async function assertCapacity(tx: DbExecutor, w: string, kind: 'subscribed' | 'r
       other: `At most ${cap} Slack, Discord and forward endpoints per workspace. Delete one first.`,
     }[kind]);
 }
-function checkScope(ids: string[] | null, types: string[], format: StoredFormat) {
+function checkScope(ids: string[] | null, types: string[], format: StoredFormat, perRecipient = false, include: string[] = []) {
+  if (perRecipient && (ids !== null || types.length || format === 'inbound' || include.includes('raw')))
+    throw new ApiError(422, 'INVALID_EVENT_SCOPE', 'Per-recipient delivery requires a route-only Nightmail webhook with eventTypes [], no address filter and no raw MIME.', 'perRecipient');
   if (ids !== null && types.includes('message.stored')) throw new ApiError(422, 'INVALID_EVENT_SCOPE', 'message.stored requires a workspace webhook without an addressIds filter.', 'addressIds');
   if (format === 'inbound' && types.some(t => t !== 'message.received' && t !== 'message.junk')) throw new ApiError(422, 'INVALID_EVENT_SCOPE', 'The inbound format carries received mail only. Use eventTypes ["message.received"], or [] for a route-only webhook.', 'eventTypes');
 }
@@ -263,7 +265,7 @@ async function approvalChanges(tx: DbExecutor, c: Ctx, w: string, endpoint: { id
 // ── The writer ────────────────────────────────────────────────────────────────────────────
 export type NewEndpoint =
   | { type: 'webhook'; key: string | null; name: string | null; url: string; description: string; eventTypes: string[]; addressIds: string[] | null; paused: boolean;
-      format: StoredFormat; junk?: 'skip' | 'include'; include?: ('message' | 'raw')[]; timeoutSeconds?: number; retryAttempts?: number; headers?: HeaderList }
+      format: StoredFormat; perRecipient?: boolean; junk?: 'skip' | 'include'; include?: ('message' | 'raw')[]; timeoutSeconds?: number; retryAttempts?: number; headers?: HeaderList }
   | { type: 'slack' | 'discord'; key: string; url: string }
   | { type: 'forward'; key: string; address: string; from?: string; preverify: boolean | 'auto'; createSender?: boolean };
 /** Creates any endpoint. Returns the row and, for a webhook, its signing secret (shown once). */
@@ -274,14 +276,14 @@ export async function createEndpointRecord(tx: DbExecutor, c: Ctx, w: string, sp
   let secret: string | undefined, createdSender: { id: string; address: string } | null = null;
   if (spec.type === 'webhook') {
     const junk = spec.junk ?? defaultJunk(spec.format), eventTypes = [...new Set(spec.eventTypes)], binding = webhookSecretBinding(w, endpointId), url = webhookUrl(c.env, spec.url);
-    checkScope(spec.addressIds, eventTypes, spec.format);
+    checkScope(spec.addressIds, eventTypes, spec.format, spec.perRecipient, spec.include);
     await ownAddresses(tx, w, spec.addressIds);
     if (!spec.paused) await assertCapacity(tx, w, eventTypes.length ? 'subscribed' : 'routeOnly');
     // Junk delivery needs the routed store, which emits message.junk.
     if (junk === 'include') await enableRouting(tx, w);
     secret = webhookSecret();
     await tx.insert(endpoints).values({ id: endpointId, workspaceId: w, type: 'webhook', key: spec.key, name: spec.name, url, description: spec.description, eventTypes, mailboxIds: spec.addressIds,
-      paused: spec.paused, format: spec.format, junk, include: spec.include, timeoutSeconds: spec.timeoutSeconds, retryAttempts: spec.retryAttempts ?? (spec.format === 'inbound' ? 3 : 9),
+      paused: spec.paused, format: spec.format, perRecipient: spec.perRecipient, junk, include: spec.include, timeoutSeconds: spec.timeoutSeconds, retryAttempts: spec.retryAttempts ?? (spec.format === 'inbound' ? 3 : 9),
       encryptedSecret: await encrypt(c.env, secret, binding), encryptedHeaders: await encryptWebhookHeaders(c.env, spec.headers, binding) });
     await ownReceiving(tx, c, 'endpoint', endpointId);
   } else {
@@ -337,7 +339,7 @@ export async function changeEndpointRecord(tx: DbExecutor, c: Ctx, row: Endpoint
   if (row.type === 'webhook') {
     const eventTypes = q.eventTypes && [...new Set(q.eventTypes)], events = eventTypes ?? row.eventTypes;
     const format = q.format ?? row.format, junk = q.junk ?? (format !== row.format ? defaultJunk(format) : row.junk);
-    checkScope(q.addressIds === undefined ? row.mailboxIds : q.addressIds, events, format);
+    checkScope(q.addressIds === undefined ? row.mailboxIds : q.addressIds, events, format, row.perRecipient, q.include ?? row.include);
     if (q.addressIds !== undefined) await ownAddresses(tx, w, q.addressIds, row.mailboxIds);
     if (!paused && (row.paused || !row.eventTypes.length !== !events.length)) await assertCapacity(tx, w, events.length ? 'subscribed' : 'routeOnly', row.id);
     if (junk === 'include') await enableRouting(tx, w);
@@ -685,7 +687,8 @@ const hookOptions={key:RoutingKey.nullable().describe('Its endpoint name: rules 
   include:z.array(z.enum(['message','raw'])).max(2).describe(`${webhookFormat} format: also embed the message (text and HTML up to 256 KiB, attachment metadata) and raw MIME in message events. The signed JSON is capped at 512 KiB; fetch omitted content by URL. Attachment urls open for any credential that can read the message; rawUrl needs an owner or admin session, or an unrestricted manage API key.`),
   timeoutSeconds:z.number().int().min(1).max(30).describe('Seconds to wait for a 2xx response. Default 5.'),
   retryAttempts:z.number().int().min(0).max(10).describe(`Retries after a failed attempt, backing off from 15 seconds to 12 hours. Default 9 for ${webhookFormat}, 3 for inbound.`)};
-const InboundWebhookSchema = z.object({ id: z.string(), url: WebhookUrlHint, description: z.string(), eventTypes: z.array(z.enum(inboundEventTypes)), paused: z.boolean(), headers: WebhookHeaderViews, createdAt: z.string(), updatedAt: z.string(), addressIds: z.array(z.string()).nullable(), approval: approvalField }).extend(hookOptions).openapi('InboundWebhook');
+const perRecipient = z.boolean().optional().describe('Set when creating a route-only Nightmail webhook with eventTypes []. One signed delivery per matching envelope recipient. Omitted or false keeps one per routed message. No address filter or raw MIME.');
+const InboundWebhookSchema = z.object({ perRecipient, id: z.string(), url: WebhookUrlHint, description: z.string(), eventTypes: z.array(z.enum(inboundEventTypes)), paused: z.boolean(), headers: WebhookHeaderViews, createdAt: z.string(), updatedAt: z.string(), addressIds: z.array(z.string()).nullable(), approval: approvalField }).extend(hookOptions).openapi('InboundWebhook');
 const DeliverySchema = z.object({ id: z.string(), webhookId: z.string(), eventId: z.string(), status: z.enum(['pending', 'delivered', 'failed','paused']), attemptCount: z.number().int(), lastStatusCode: z.number().nullable(), lastError: z.string().nullable(), createdAt: z.string(), updatedAt: z.string() }).openapi('InboundWebhookDelivery');
 const Limit = z.coerce.number().int().min(1).max(100).default(25);
 export const Ok = z.object({ ok: z.literal(true) }).openapi('InboundOk');
@@ -743,21 +746,21 @@ export function registerInboundWebhooks(app: App, deps: Access) {
   // A webhook outlives the credential that sets it up (requireReceivingConsent already refused approvals without consent).
   const manageHook = (c: Ctx) => { const value = deps.admin(c); lasting(c, WEBHOOK_CHANGE); return value; };
   const lockWebhook = async (tx: DbExecutor, c: Ctx, w: string, webhookId: string, hold = true) => { const row = await lockEndpoint(tx, c, w, { id: webhookId }, hold, true); if (!row || row.type !== 'webhook') throw notFound(); return row; };
-  const webhookView = async (c: Ctx, row: EndpointRecord, approval?: Tie | null) => ({ key: row.key, name: row.name, format: shownFormat(row.format), junk: row.junk, include: row.include, timeoutSeconds: row.timeoutSeconds, retryAttempts: row.retryAttempts,
+  const webhookView = async (c: Ctx, row: EndpointRecord, approval?: Tie | null) => ({ ...(row.perRecipient ? { perRecipient: true } : {}), key: row.key, name: row.name, format: shownFormat(row.format), junk: row.junk, include: row.include, timeoutSeconds: row.timeoutSeconds, retryAttempts: row.retryAttempts,
     id: row.id, url: webhookUrlHint(row.url!), description: row.description, eventTypes: row.eventTypes as (typeof inboundEventTypes[number])[], addressIds: row.mailboxIds, paused: row.paused,
     headers: await webhookHeaderViews(c.env, row.encryptedHeaders, webhookSecretBinding(row.workspaceId, row.id), deps.access(c).admin), createdAt: isoTime(row.createdAt)!, updatedAt: isoTime(row.updatedAt)!,
     approval: approval === undefined ? await approvalTie(c.env, row.workspaceId, ['endpoint'], row.id) : approval });
   const webhookFields = { ...z.object(hookOptions).partial().shape, format: FormatInput.optional(), url: z.string().url().max(2048), description: z.string().max(500), eventTypes: z.array(z.enum(inboundEventTypes)).max(inboundEventTypes.length).describe('Events to subscribe to. [] makes a route-only webhook: it receives only mail a route sends to it.'), paused: z.boolean(), headers: WebhookHeaders.optional() };
   const createFields = { ...webhookFields, description: webhookFields.description.default(''), eventTypes: webhookFields.eventTypes.default(['message.received']), paused: webhookFields.paused.default(false) };
-  const create = z.object({ ...createFields, addressIds: idFilter.default(null) }).strict();
+  const create = z.object({ ...createFields, perRecipient, addressIds: idFilter.default(null) }).strict();
   const patch = z.object({ ...webhookFields, addressIds: idFilter }).partial().strict();
 
   app.openapi(createRoute({ method: 'post', path, operationId: 'createInboundWebhook', security, tags, summary: 'Subscribe to inbound events', description: 'Deliveries are signed with Standard Webhooks headers (Webhook-Id, Webhook-Timestamp, Webhook-Signature) and retried with backoff. The endpoint must be a public HTTPS URL. The signing secret, and for the inbound format its verification token, are returned once. A webhook with a key is also a named endpoint (listEndpoints). Set up over MCP, or with a key that was, it is tied to that approval: approval and nextStep in the result say until when.', request: { body: json(create.openapi('CreateInboundWebhook')) }, responses: { 201: response(InboundWebhookSchema.extend({ secret: z.string(), verificationToken: z.string().optional().describe('inbound format: the X-Webhook-Verification-Token value.'), nextStep: z.string().optional().describe('Only for a webhook tied to an MCP approval: what it depends on and how to make a lasting one.') }).openapi('InboundWebhookSecret')), ...errors } }), async c => {
     const w = manageHook(c).workspaceId, input = c.req.valid('json'), format = storedFormat(input.format ?? webhookFormat);
     const { row, secret } = await c.env.db.transaction(async tx => {
       const created = await createEndpointRecord(tx, c, w, { type: 'webhook', key: input.key ?? null, name: input.name ?? null, url: input.url, description: input.description, eventTypes: input.eventTypes, addressIds: input.addressIds,
-        paused: input.paused, format, junk: input.junk, include: input.include, timeoutSeconds: input.timeoutSeconds, retryAttempts: input.retryAttempts, headers: input.headers }, 'key');
-      await recordAudit(tx,c,{action:'inbound_webhook.create',workspaceId:w,target:{type:'inbound_webhook',id:created.row.id},after:{url:webhookUrlHint(created.row.url!),key:input.key ?? null,name:input.name ?? null,eventTypes:created.row.eventTypes,addressIds:input.addressIds,format:shownFormat(format),paused:input.paused,headerNames:input.headers?.map(h=>h.name)}});
+        paused: input.paused, format, perRecipient: input.perRecipient, junk: input.junk, include: input.include, timeoutSeconds: input.timeoutSeconds, retryAttempts: input.retryAttempts, headers: input.headers }, 'key');
+      await recordAudit(tx,c,{action:'inbound_webhook.create',workspaceId:w,target:{type:'inbound_webhook',id:created.row.id},after:{url:webhookUrlHint(created.row.url!),key:input.key ?? null,name:input.name ?? null,eventTypes:created.row.eventTypes,addressIds:input.addressIds,perRecipient:input.perRecipient,format:shownFormat(format),paused:input.paused,headerNames:input.headers?.map(h=>h.name)}});
       return created;
     });
     c.header('Cache-Control', 'no-store');

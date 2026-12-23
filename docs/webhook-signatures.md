@@ -6,7 +6,7 @@ Every webhook delivery — both email-event webhooks (`/v1/webhooks`) and inboun
 
 | Header | Description |
 | --- | --- |
-| `Webhook-Id` | Unique event identifier (e.g. `event_…`, `evt_ses_…`, `evt_test_…`, or `mev_…` for inbound webhooks). Store processed IDs to deduplicate retries. |
+| `Webhook-Id` | Unique event identifier (e.g. `event_…`, `evt_ses_…`, `evt_test_…`, `mev_…` for inbound events, or `mwd_…` for [per-recipient webhooks](endpoints.md#one-signed-delivery-per-routed-recipient)). Store processed IDs to deduplicate retries. |
 | `Webhook-Timestamp` | Unix timestamp in integer **seconds** when the attempt was signed. |
 | `Webhook-Signature` | Space-separated list of versioned signatures, e.g. `v1,<base64>`. Multiple signatures may appear during rotation; accept if **any** `v1` signature matches. |
 | `User-Agent` | `Nightmail-Webhooks/1.0`. |

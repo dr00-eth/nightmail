@@ -19021,6 +19021,10 @@
       "InboundWebhook": {
         "type": "object",
         "properties": {
+          "perRecipient": {
+            "type": "boolean",
+            "description": "Set when creating a route-only Nightmail webhook with eventTypes []. One signed delivery per matching envelope recipient. Omitted or false keeps one per routed message. No address filter or raw MIME."
+          },
           "id": {
             "type": "string"
           },
@@ -19305,6 +19309,10 @@
             },
             "maxItems": 10,
             "description": "Write-only custom HTTP request headers, e.g. Authorization. Up to 10 unique names (case-insensitive) and 8192 UTF-8 bytes of names and values. Omit on update to keep, supply the complete list to replace, or [] to clear. Transport, Cookie and Nightmail delivery headers are reserved."
+          },
+          "perRecipient": {
+            "type": "boolean",
+            "description": "Set when creating a route-only Nightmail webhook with eventTypes []. One signed delivery per matching envelope recipient. Omitted or false keeps one per routed message. No address filter or raw MIME."
           },
           "addressIds": {
             "type": [
