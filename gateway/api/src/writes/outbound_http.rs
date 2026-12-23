@@ -1628,6 +1628,15 @@ async fn test_inbound_webhook(
     if hook.paused && hook.reconfirm && override_url.is_none() {
         return Err(resume_needs_url());
     }
+    if hook.per_recipient && format == Some(Format::Inbound) {
+        let mut failure = Failure::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_EVENT_SCOPE",
+            "Per-recipient webhooks can only be tested in Nightmail format.",
+        );
+        failure.field = Some("format");
+        return Err(failure);
+    }
     let charged = db.query(&MANUAL_DELIVERY_CHARGE, &[&workspace]).await?;
     if charged.is_empty() {
         return Err(retryable(

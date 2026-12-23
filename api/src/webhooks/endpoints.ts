@@ -710,6 +710,7 @@ export async function prepareInboundTest(db: DbExecutor, w: string, webhookId: s
   const row = await getWebhook(db, w, webhookId);
   // Nothing is posted to a held webhook's saved URL, a test included; a test to another URL is not affected.
   if (row.paused && row.reconfirm && !input.overrideUrl) throw resumeNeedsUrl();
+  if (row.perRecipient && input.format === 'inbound') throw new ApiError(422, 'INVALID_EVENT_SCOPE', 'Per-recipient webhooks can only be tested in Nightmail format.', 'format');
   await chargeManualDelivery(db, row.workspaceId, 1);
   return row;
 }
@@ -818,7 +819,7 @@ export function registerInboundWebhooks(app: App, deps: Access) {
     return c.json({ ok: true as const }, 200);
   });
   app.openapi(createRoute({ method: 'post', path: `${path}/{id}/test`, operationId: 'testInboundWebhook', security, tags, summary: 'Send a test delivery',
-    description: 'Posts a synthetic message.received for an example message, in the webhook\'s format or the one given, and returns the response status. overrideUrl sends it elsewhere, signed with a throwaway secret and without the webhook\'s custom headers. An MCP approval tests a webhook only if it created it, and never one another owner’s rule or route uses (403 ENDPOINT_NOT_OWNED); a temporary agent token cannot test one.',
+    description: 'Posts a synthetic message.received for an example message, in the webhook\'s format or the one given, and returns the response status. Per-recipient webhooks can only be tested in Nightmail format. overrideUrl sends it elsewhere, signed with a throwaway secret and without the webhook\'s custom headers. An MCP approval tests a webhook only if it created it, and never one another owner’s rule or route uses (403 ENDPOINT_NOT_OWNED); a temporary agent token cannot test one.',
     request: { params: IdParams, body: json(z.object({ format: FormatInput.optional(), overrideUrl: z.string().max(2048).optional() }).strict().openapi('TestInboundWebhook')) }, responses: { 200: response(z.object({ statusCode: z.number().int() }).openapi('InboundWebhookTestResult')), ...errors } }), async c => {
     const w = manageHook(c).workspaceId, webhookId = c.req.valid('param').id;
     // A test is signed with the webhook's own secret (and token): an approval tests only what it may delete.

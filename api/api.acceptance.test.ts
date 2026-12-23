@@ -56972,7 +56972,13 @@ ${Array.from({length:6},(_,i)=>`<tr><td id="templateSection${i+2}" style="paddin
             if (i) seen.push(recipient);
           }
           assert.deepEqual(seen.sort(), recipients);
-          await call('POST', path + '/' + separate.id + '/test', {});
+          const testPath = path + '/' + separate.id + '/test';
+          const budget = async () => (await db.query('SELECT used FROM mailbox_manual_delivery_budget WHERE workspace_id=$1', [wid])).rows;
+          const before = await budget();
+          error(await local('POST', testPath, { format: 'inbound' }), 422, 'INVALID_EVENT_SCOPE');
+          assert.deepEqual(await budget(), before);
+          assert.equal(posts.length, 3);
+          await call('POST', testPath, {});
           const sample = posts.at(-1)!;
           assert.equal(JSON.parse(sample.body).data.test, true);
           assert.deepEqual(JSON.parse(sample.body).data.recipients, ['recipient@example.org']);

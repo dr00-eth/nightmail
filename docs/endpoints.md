@@ -100,7 +100,7 @@ Create a webhook with `{"url":"https://example.org/mail","eventTypes":[],"perRec
 
 In the signed JSON, `id` is the delivery ID, `eventId` identifies the underlying mailbox event, and `data.recipients` contains just the matched address. Use this address for routing. The optional `include: ["message"]` adds the shared message content, including its visible To and Cc headers. Rules that supply a custom body control what that body includes.
 
-The option is fixed at creation. It requires the Nightmail format, an empty event subscription list and no address filter. Raw MIME and Inbound format can reveal other envelope recipients and are unavailable in this mode. The usual junk, DMARC, hold and rule checks still apply.
+The option is fixed at creation. Use Nightmail format for live and test deliveries. Leave the event subscription list empty and omit the address filter. Raw MIME and Inbound format can reveal other envelope recipients and are unavailable in this mode. The usual junk, DMARC, hold and rule checks still apply.
 
 ## Forward confirmation and delivery
 

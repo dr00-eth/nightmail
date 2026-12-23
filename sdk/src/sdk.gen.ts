@@ -6119,7 +6119,7 @@ export const updateInboundWebhook = <ThrowOnError extends boolean = false>(optio
 /**
  * Send a test delivery
  *
- * Posts a synthetic message.received for an example message, in the webhook's format or the one given, and returns the response status. overrideUrl sends it elsewhere, signed with a throwaway secret and without the webhook's custom headers. An MCP approval tests a webhook only if it created it, and never one another owner’s rule or route uses (403 ENDPOINT_NOT_OWNED); a temporary agent token cannot test one.
+ * Posts a synthetic message.received for an example message, in the webhook's format or the one given, and returns the response status. Per-recipient webhooks can only be tested in Nightmail format. overrideUrl sends it elsewhere, signed with a throwaway secret and without the webhook's custom headers. An MCP approval tests a webhook only if it created it, and never one another owner’s rule or route uses (403 ENDPOINT_NOT_OWNED); a temporary agent token cannot test one.
  */
 export const testInboundWebhook = <ThrowOnError extends boolean = false>(options: Options<TestInboundWebhookData, ThrowOnError>): RequestResult<TestInboundWebhookResponses, TestInboundWebhookErrors, ThrowOnError> => (options.client ?? client).post<TestInboundWebhookResponses, TestInboundWebhookErrors, ThrowOnError>({
     security: [
