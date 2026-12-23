@@ -285,20 +285,22 @@ static OPT_INS: Statement = Statement::write(
          WHERE x.workspace_id = $1 AND h.host IS NOT NULL AND (d = h.host OR right(d, length(h.host) + 1) = '.' || h.host)) LIMIT 1) AS domain",
 );
 
-/// `save`'s attachment targets with no address left. Parameters: workspace, the targets as a JSON array.
+/// `save`'s attachment targets with no address, inbox or route left. Parameters: workspace, the targets as a JSON array.
 static TARGETS_GONE: Statement = Statement::write(
     "write_w1d_targets_gone",
     &[Type::TEXT, Type::TEXT],
     "SELECT t FROM jsonb_array_elements_text($2::jsonb) t \
-     WHERE NOT EXISTS (SELECT FROM mailbox_addresses a WHERE a.workspace_id = $1 AND (a.address = t OR a.mailbox_id = t))",
+     WHERE NOT EXISTS (SELECT FROM mailbox_addresses a WHERE a.workspace_id = $1 AND (a.address = t OR a.mailbox_id = t)) \
+     AND NOT EXISTS (SELECT FROM mail_routes r WHERE r.workspace_id = $1 AND r.id = t)",
 );
 
-/// `api/src/rituals/routes.ts prepare`'s first attachment target that is no address or inbox of the workspace.
+/// `api/src/rituals/routes.ts prepare`'s first attachment target outside the workspace.
 static TARGET_UNKNOWN: Statement = Statement::write(
     "write_w1d_target_unknown",
     &[Type::TEXT, Type::TEXT],
     "SELECT t FROM jsonb_array_elements_text($2::jsonb) t \
-     WHERE NOT EXISTS (SELECT FROM mailbox_addresses a WHERE a.workspace_id = $1 AND (a.address = t OR a.mailbox_id = t)) LIMIT 1",
+     WHERE NOT EXISTS (SELECT FROM mailbox_addresses a WHERE a.workspace_id = $1 AND (a.address = t OR a.mailbox_id = t)) \
+     AND NOT EXISTS (SELECT FROM mail_routes r WHERE r.workspace_id = $1 AND r.id = t) LIMIT 1",
 );
 
 /// `api/src/rituals/routes.ts unknownTarget`: the first ten addresses an attachment can name.
@@ -2075,7 +2077,7 @@ fn compile_with_extra<'a>(
                     binding.target
                 ),
                 Some(format!(
-                    "Combine them, or attach at most {RITUALS_PER_ADDRESS} per inbox or address."
+                    "Combine them, or attach at most {RITUALS_PER_ADDRESS} per target."
                 )),
                 1,
                 1,
@@ -2272,6 +2274,16 @@ pub(crate) async fn unknown_target(
     workspace: &str,
     target: &str,
 ) -> Result<Failure, Failure> {
+    if target.starts_with("rte_") && !target.contains('@') {
+        return Ok(refusal(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "UNKNOWN_TARGET",
+            format!(
+                "No route {target} in this workspace. Choose an ID from GET /v1/routing/routes."
+            ),
+            Some("attachments"),
+        ));
+    }
     unknown_target_field(tx, workspace, target, "attachments").await
 }
 

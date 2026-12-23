@@ -3321,6 +3321,7 @@ fn run_rules_bounded(
                     return Err(rule_test_timeout());
                 }
                 let attached = binding.target == routed.address
+                    || routed.route.as_deref() == Some(binding.target.as_str())
                     || routed.owner.as_deref() == Some(binding.target.as_str())
                     || routed.inboxes.contains(&binding.target);
                 if !attached {
@@ -10423,6 +10424,41 @@ export default function route(email) {
         let deep = "new ".repeat(8_000);
         let rejected = run_compile(move || lang::compile_ritual(&deep, false)).await;
         assert_eq!(rejected, Some(Err(Stop::Unknown)));
+    }
+
+    #[test]
+    fn a_route_binding_only_runs_on_the_winning_route() {
+        let program = compiled("export default function route(email) { block() }");
+        let mut input: RouteInput = serde_json::from_str(
+            r#"{
+            "version": 3,
+            "hosts": {"x.io": {"patterns": [{"id":"rte_all","match":"*@x.io","to":[]}]}},
+            "exact": {"b@x.io": {"id":"rte_b","match":"b@x.io","to":[]}}
+        }"#,
+        )
+        .unwrap();
+        input.programs = serde_json::from_str(&format!(
+            r#"{{"rituals":{{"deny":{}}},"attachments":[{{"ritual":"deny","target":"rte_all","continue":false}}],"senderLists":{{}},"evaluateDomains":[],"evaluateRoutes":[],"refs":{{}},"types":{{}},"owners":{{}}}}"#,
+            program.json
+        )).unwrap();
+        let recipients = vec![String::from("a@x.io"), String::from("b@x.io")];
+        let received = "2026-06-01T00:00:00.000Z";
+        let message =
+            pasted("From: c@y.io\r\nTo: a@x.io, b@x.io\r\nSubject: Test\r\n\r\nHi").unwrap();
+        let email = email_value(&message, &recipients, received, None).unwrap();
+        let result = run_rules(
+            &input,
+            &plan_of(&input.programs),
+            &email,
+            &recipients,
+            &[],
+            received,
+            1_800_000_000_000,
+        )
+        .map_err(|_| "failed")
+        .unwrap();
+        assert_eq!(result.trace.len(), 1);
+        assert!(result.trace[0].starts_with(r#"{"recipient":"a@x.io","kind":"rule","key":"deny""#));
     }
 
     #[test]
