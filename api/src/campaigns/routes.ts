@@ -28,6 +28,7 @@ import { linkAttachments, attachmentRows, bytesDigest } from '../sending/mime.js
 import { draftTopic, requiredNoticesAllowed, claimedSend, sendCall, footerParts, type Outgoing, mayRunAcceptPolicy, prepareFrontDoor } from '../sending/front-door.js';
 import { isSimulatedSes } from '../core/ses.js';
 import { loadRuntimeOverrides, screenPolicyOverrides } from '../operator/overrides.js';
+import { senderMarketingAddress } from '../senders/marketing.js';
 import { campaignThrough, unknownSenderField } from '../senders/gate.js';
 import { campaignRef, launch, cancelCampaignWork, reserveCampaign, hostedAutoPauseRequired } from './launch.js';
 
@@ -227,6 +228,7 @@ export function registerCampaigns(app: App) {
       const message = await campaignMessage(c.env, { ...row.draft, previewMerged: true }, { id: 'test-recipient', email: input.to, properties: input.data }, true, null);
       // The test goes through the sender its From domain is assigned to, or the one the caller names (senders/gate.ts).
       await campaignThrough(c, c.env.db, a, row.draft.from, input.senderId);
+      await senderMarketingAddress(c.env.db, a, [{ kind: row.draft.requiredNotice ? 'transactional' : 'marketing', topicId: row.draft.topicId }]);
       await admitCampaignTest(c.env, a, input.to);
       // The footer as recipients get it, its link the placeholder on the link host they get: a test is transactional,
       // without List-Unsubscribe, and refused as the launch would be when there is no link host.

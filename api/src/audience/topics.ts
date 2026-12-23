@@ -16,15 +16,15 @@ import { noteEnqueued } from '../core/jobs.js';
  * A workspace without topics reads and writes none of this.
  */
 export const TOPICS_MAX = 100;
-const Name = z.string().trim().min(1).max(100);
+export const TopicName = z.string().trim().min(1).max(100);
 const Description = z.string().trim().max(300);
 const TopicInput = z.object({
-  name: Name.describe('Shown to recipients on the preference page, e.g. "Product updates". Unique among the workspace\u2019s topics that aren\u2019t archived, ignoring case.'),
+  name: TopicName.describe('Shown to recipients on the preference page, e.g. "Product updates". Unique among the workspace\u2019s topics that aren\u2019t archived, ignoring case.'),
   description: Description.default('').describe('One line under the name on the preference page.'),
   subscribedByDefault: z.boolean().default(true).describe('What a contact who never chose gets: true sends the topic to everyone subscribed to marketing until they opt out of it; false only to those who opted in. Fixed when the topic is made.'),
 }).strict();
 const TopicPatch = z.object({
-  name: Name.optional(), description: Description.optional(),
+  name: TopicName.optional(), description: Description.optional(),
   archived: z.boolean().optional().describe('true archives the topic: it leaves the topic list and the preference page, and new sends can\u2019t name it, while sends already launched with it keep skipping the people who opted out of it. false brings it back, with every choice made about it.'),
 }).strict().describe('subscribedByDefault is fixed when the topic is made: it can\u2019t change who gets the topic without their choice.');
 const TopicQuery = PageQuery.extend({ archived: z.enum(['true', 'false']).default('false').describe('true lists the archived topics instead.'), counts: z.enum(['true', 'false']).default('false').describe('true adds each topic\u2019s counts (counts).') }).openapi('ListTopicsQuery');
@@ -44,17 +44,20 @@ const activeCount = (workspaceId: string) => sql`(SELECT count(*) FROM audience_
 const topicView = (row: typeof topics.$inferSelect) => ({ id: row.id, workspaceId: row.workspaceId, name: row.name, description: row.description, subscribedByDefault: row.subscribedByDefault, archivedAt: isoTime(row.archivedAt), createdAt: isoTime(row.createdAt)!, updatedAt: isoTime(row.updatedAt)! });
 
 /** Every topic that isn't archived, and `include` whether archived or not, with the contact's state of each (none for a
- *  null contact: each topic's default), oldest first. */
-export async function topicStates(db: DbExecutor, workspaceId: string, contactId: string | null, include: string | null) {
-  const { rows } = await db.execute<{ id: string; name: string; description: string; subscribed: boolean; chosen: boolean; updatedAt: string | null; archived: boolean }>(sql`
-    SELECT t.id, t.name, t.description, coalesce(c.subscribed, t.subscribed_by_default) AS subscribed, c.topic_id IS NOT NULL AS chosen, c.updated_at AS "updatedAt", t.archived_at IS NOT NULL AS archived
+ *  null contact: each topic's default), oldest first. Omit include for an authenticated contact read.
+ *  Pass the token's topic (including null) on both reads and writes of public preferences. */
+export async function topicStates(db: DbExecutor, workspaceId: string, contactId: string | null, include?: string | null) {
+  const { rows } = await db.execute<{ id: string; name: string; description: string; subscribed: boolean; chosen: boolean; updatedAt: string | null; archived: boolean; senderScoped: boolean }>(sql`
+    SELECT t.id, t.name, t.description, coalesce(c.subscribed, t.subscribed_by_default) AS subscribed, c.topic_id IS NOT NULL AS chosen, c.updated_at AS "updatedAt", t.archived_at IS NOT NULL AS archived,
+      ${include ? sql`EXISTS (SELECT 1 FROM sender_marketing p WHERE p.workspace_id=t.workspace_id AND p.topic_id=t.id)` : sql`false`} AS "senderScoped"
     FROM audience_topics t LEFT JOIN audience_contact_topics c ON c.workspace_id = t.workspace_id AND c.topic_id = t.id AND c.contact_id = ${contactId}
-    WHERE t.workspace_id = ${workspaceId} AND (t.archived_at IS NULL OR t.id = ${include}) ORDER BY t.id`);
+    WHERE t.workspace_id = ${workspaceId} AND (t.archived_at IS NULL OR t.id = ${include ?? null})
+      ${include === undefined ? sql`` : sql`AND preference_topic_visible(t.workspace_id, ${include}, t.id)`} ORDER BY t.id`);
   return rows.map(row => ({ ...row, updatedAt: isoTime(row.updatedAt) }));
 }
 /** Every topic that isn't archived with the contact's state of it, oldest first (ContactTopic, plus its description). */
 export async function contactTopicStates(db: DbExecutor, workspaceId: string, contactId: string) {
-  return (await topicStates(db, workspaceId, contactId, null)).map(({ id, archived: _, ...row }) => ({ topicId: id, ...row }));
+  return (await topicStates(db, workspaceId, contactId)).map(({ id, archived: _, senderScoped: _scoped, ...row }) => ({ topicId: id, ...row }));
 }
 
 /** A send's topic as its audience reads it (src/audience/counts.ts consented). subscribedByDefault never changes. */
@@ -160,6 +163,14 @@ async function topicCounts(db: DbExecutor, workspaceId: string, ids: string[]): 
   }).catch(error => { if (statementTimedOut(error)) return null; throw error; });
 }
 
+export async function createTopic(db: DbExecutor, workspaceId: string, input: z.infer<typeof TopicInput>) {
+  const now = new Date().toISOString();
+  const [row] = (await named(db.execute<{ id: string }>(sql`INSERT INTO audience_topics (id, workspace_id, name, description, subscribed_by_default, created_at, updated_at)
+    SELECT ${rowId('top')}, ${workspaceId}, ${input.name}, ${input.description}, ${input.subscribedByDefault}, ${now}, ${now} WHERE ${activeCount(workspaceId)} < ${TOPICS_MAX} RETURNING id`))).rows;
+  if (!row) throw limitReached();
+  return row.id;
+}
+
 export function registerTopics(app: App) {
   const tags = ['Audience'];
   app.openapi(createRoute({ method: 'get', path: '/v1/topics', operationId: 'listTopics', tags, security, description: 'The workspace\u2019s topics, oldest first: the kinds of marketing mail it sends. A marketing send or campaign may name one, and its one-click unsubscribe then opts the person out of that topic only. A contact\u2019s choices are on getContact (topics) and set with updateContactConsent (topicId).', request: { query: TopicQuery }, responses: { 200: response(page(Topic)), ...errors } }), async c => {
@@ -169,11 +180,9 @@ export function registerTopics(app: App) {
     return c.json({ data: listed.map(row => ({ ...topicView(row), ...counted === undefined ? {} : { counts: counted ? counted.get(row.id) ?? { optedIn: 0, optedOut: 0 } : null } })), nextCursor: rows.length > query.limit ? rows[query.limit - 1]!.id : null }, 200);
   });
   app.openapi(createRoute({ method: 'post', path: '/v1/topics', operationId: 'createTopic', tags, security, description: `Make a topic, a kind of marketing mail recipients can opt out of on its own (up to ${TOPICS_MAX} that aren\u2019t archived). Recipients see its name and description on the preference page. subscribedByDefault is fixed once made.`, request: { body: json(TopicInput) }, responses: { 201: response(Topic), ...errors } }), async c => {
-    const a = actor(c, 'manage'), input = c.req.valid('json'), now = new Date().toISOString();
-    const [row] = (await named(c.env.db.execute<{ id: string }>(sql`INSERT INTO audience_topics (id, workspace_id, name, description, subscribed_by_default, created_at, updated_at)
-      SELECT ${rowId('top')}, ${a.workspaceId}, ${input.name}, ${input.description}, ${input.subscribedByDefault}, ${now}, ${now} WHERE ${activeCount(a.workspaceId)} < ${TOPICS_MAX} RETURNING id`))).rows;
-    if (!row) throw limitReached();
-    const [created] = await c.env.db.select().from(topics).where(and(eq(topics.workspaceId, a.workspaceId), eq(topics.id, row.id)));
+    const a = actor(c, 'manage'), input = c.req.valid('json');
+    const id = await createTopic(c.env.db, a.workspaceId, input);
+    const [created] = await c.env.db.select().from(topics).where(and(eq(topics.workspaceId, a.workspaceId), eq(topics.id, id)));
     return c.json(topicView(created!), 201);
   });
   app.openapi(createRoute({ method: 'patch', path: '/v1/topics/{id}', operationId: 'updateTopic', tags, security, description: 'Rename a topic, change its description, or archive it (archived) or bring it back. Who gets it by default is fixed when it is made.', request: { params: IdParams, body: json(TopicPatch) }, responses: { 200: response(Topic), ...errors } }), async c => {

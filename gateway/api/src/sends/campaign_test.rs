@@ -334,6 +334,7 @@ macro_rules! not_read {
             " AND EXISTS (SELECT FROM domain_claims dc WHERE dc.workspace_id = c.workspace_id AND dc.sender_id IS NOT NULL\n",
             "        AND (dc.name = f.host OR right(f.host, length(dc.name) + 1) = '.' || dc.name)))\n",
             "      OR coalesce(jsonb_typeof(c.draft->'unsubscribePageUrl'), 'string') <> 'string'\n",
+            "      OR EXISTS (SELECT 1 FROM sender_marketing p WHERE p.workspace_id = c.workspace_id AND p.topic_id = c.draft->>'topicId')\n",
             "      OR (NOT f.notice AND (coalesce(c.draft->>'unsubscribePageUrl', '') <> '' OR (",
             $links,
             " AND coalesce(x.found_link, '') = '')))\n",

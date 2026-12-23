@@ -643,7 +643,8 @@ static PREFETCH: Statement = Statement::read(
     concat!(
         "SELECT c.revision::int8 AS revision, c.state::text AS state, c.expanded::int8 AS expanded, \
          c.archived_at IS NOT NULL AS archived, c.draft, \
-         (SELECT w.postal_address FROM workspaces w WHERE w.id = $1) AS postal_address, \
+         coalesce((SELECT p.postal_address FROM sender_marketing p WHERE p.workspace_id = $1 AND p.topic_id = c.draft->>'topicId'), \
+                  (SELECT w.postal_address FROM workspaces w WHERE w.id = $1)) AS postal_address, \
          coalesce((SELECT w.required_notices FROM workspaces w WHERE w.id = $1), false) AS required_notices, \
          (CASE WHEN jsonb_typeof(c.draft) = 'object' THEN ( \
            c.draft->'topicId' IS NULL \
@@ -671,7 +672,8 @@ static CAMPAIGN: Statement = Statement::write(
     concat!(
         "SELECT c.revision::int8 AS revision, c.state::text AS state, c.expanded::int8 AS expanded, \
          c.archived_at IS NOT NULL AS archived, c.draft, c.audience_estimate::int8 AS audience_estimate, \
-         (SELECT w.postal_address FROM workspaces w WHERE w.id = $1) AS postal_address, ",
+         coalesce((SELECT p.postal_address FROM sender_marketing p WHERE p.workspace_id = $1 AND p.topic_id = c.draft->>'topicId'), \
+                  (SELECT w.postal_address FROM workspaces w WHERE w.id = $1)) AS postal_address, ",
         has_ready_byo!("$1"),
         " AS has_ready_byo, ",
         campaign_owned!("$1", "$3"),
@@ -721,6 +723,15 @@ static REQUIRED_NOTICES: Statement = Statement::write(
     "send_r8b_camp_required_notices",
     &[Type::TEXT],
     "SELECT required_notices AS allowed FROM workspaces WHERE id = $1",
+);
+
+/// `senders/marketing.ts senderMarketingAddress`: workspace, resolved child, explicit topic.
+static SENDER_TOPIC_MISMATCH: Statement = Statement::write(
+    "send_r8b_camp_sender_topic",
+    &[Type::TEXT, Type::TEXT, Type::TEXT],
+    "SELECT 1 FROM sender_marketing WHERE workspace_id = $1 \
+     AND (sender_id = $2 OR topic_id = $3) \
+     AND (sender_id IS DISTINCT FROM $2 OR topic_id IS DISTINCT FROM $3) LIMIT 1",
 );
 
 /// `audience/topics.ts topicRule(..., active = true)`: `$1` workspace, `$2` topic ID.
@@ -1285,6 +1296,7 @@ pub(crate) fn statements() -> Vec<&'static Statement> {
         &LAUNCH_LOCK,
         &DOMAIN_SENDER,
         &REQUIRED_NOTICES,
+        &SENDER_TOPIC_MISMATCH,
         &TOPIC,
         &ADMISSION,
         &OWN_LINK_HOSTS,
@@ -3538,6 +3550,26 @@ async fn launch_tx(tx: &mut WriteTx<'_>, ctx: &LaunchCtx<'_>) -> Result<Value, T
         }
     }
 
+    // The draft must carry its own sender's topic. Validation precedes rendering and capture.
+    if !draft.required_notice && (sender_id.is_some() || draft.topic_id.is_some()) {
+        let mismatch = tx
+            .query(
+                &SENDER_TOPIC_MISMATCH,
+                &[&workspace, &sender_id, &draft.topic_id],
+            )
+            .await
+            .map_err(map_db_error)?;
+        if !mismatch.is_empty() {
+            let mut failure = Failure::known(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "SENDER_TOPIC_MISMATCH",
+                "Use the marketing topic assigned to this sender.",
+            );
+            failure.field = Some("topicId");
+            return Err(failure.into());
+        }
+    }
+
     let topic_owned: Option<(String, bool)> = match draft.topic_id.as_deref() {
         Some(tid) if !draft.required_notice => {
             let t_rows = tx
@@ -5015,11 +5047,11 @@ mod tests {
     #[test]
     fn statements_carry_the_modules_prefix_once_each() {
         let all = statements();
-        assert_eq!(all.len(), 43);
+        assert_eq!(all.len(), 44);
         let mut names: Vec<&str> = all.iter().map(|statement| statement.name).collect();
         assert!(names.iter().all(|name| name.starts_with("send_r8b_camp_")));
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 43);
+        assert_eq!(names.len(), all.len());
     }
 }

@@ -4,6 +4,8 @@ import { actor } from '../core/access.js';
 import { ApiError, databaseCodeOf, errors, notFound } from '../core/errors.js';
 import { IdParams, isoTime, json, page, PageQuery, response, rowId, security } from '../core/http.js';
 import type { App, Ctx, DbExecutor } from '../core/types.js';
+import { createTopic, TopicName } from '../audience/topics.js';
+import { PostalAddress, postalAddressText } from '../sending/outbound-content.js';
 import { hostedAllowance, type HostedAllowance } from '../sending/hosted-sending.js';
 
 /**
@@ -15,30 +17,39 @@ import { hostedAllowance, type HostedAllowance } from '../sending/hosted-sending
  */
 const DomainName = z.string().trim().toLowerCase().regex(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/);
 const Name = z.string().trim().min(1).max(100);
+const SenderPostalAddress = PostalAddress.describe('Postal address for this sender’s marketing footer.');
 const ClientReference = z.string().trim().min(1).max(200).describe('Your own ID for it (a customer or account ID in your system), unique in the workspace.');
 const DailyLimit = z.number().int().min(0).max(100_000_000).describe('Recipients it may send to in any rolling 24 hours. The children\u2019s limits together may not exceed the workspace\u2019s own daily limit when it has one (409 SENDER_LIMIT_EXCEEDS_WORKSPACE).');
 const Domains = z.array(DomainName).max(50).describe('Domains of this workspace (domain names, as createDomain added them) assigned to it: their mail then goes only through it. Replaces what it had; a domain assigned to another child is refused (409 DOMAIN_ASSIGNED).');
 export const Sender = z.object({
   id: z.string(), parentId: z.string().nullable().describe('Null for the root sender, the workspace itself.'), name: z.string(), clientReference: z.string().nullable(),
+  marketing: z.object({ topicId: z.string(), postalAddress: z.string() }).optional().describe('When present, marketing requires this sender’s opt-in topic and uses its postal address.'),
   status: z.enum(['active', 'paused']).describe('paused: its sends are refused with 403 SENDER_PAUSED and the mail it already queued waits until it is active again; other senders are unaffected. The root is always active.'),
   dailyLimit: z.number().int().nullable().describe('A child\u2019s daily limit. Null for the root, whose limit is the workspace\u2019s own.'),
   domains: z.array(z.string()).describe('The domains assigned to it. The root\u2019s is empty: it sends from every domain not assigned to a child.'),
   createdAt: z.string(), updatedAt: z.string(),
 }).openapi('Sender');
 const SenderInput = z.object({
+  marketing: z.object({ topicName: TopicName, postalAddress: SenderPostalAddress }).strict().optional()
+    .describe('Create a dedicated opt-in topic for this new child. Its marketing requires that topicId and workspace consent. The topic binding is permanent.'),
   name: Name, clientReference: ClientReference.optional(), dailyLimit: DailyLimit,
   parentId: z.string().min(1).max(120).optional().describe('The root sender\u2019s ID: a child hangs under the root (one level for now). Omit for the root.'),
   domains: Domains.default([]),
 }).strict().openapi('CreateSender');
 const SenderPatch = z.object({
+  marketing: z.object({ postalAddress: SenderPostalAddress }).strict().optional().describe('Update an existing marketing profile’s address for future sends.'),
   name: Name.optional(), clientReference: ClientReference.nullable().optional().describe('null removes it.'), dailyLimit: DailyLimit.optional(),
   status: z.enum(['active', 'paused']).optional().describe('paused stops a child\u2019s sends at once and holds the mail it already queued; active resumes them and sends what was held.'), domains: Domains.optional(),
 }).strict().openapi('UpdateSender');
 
-type Row = { id: string; parent_id: string | null; name: string; client_reference: string | null; status: 'active' | 'paused'; daily_limit: number | null; domains: string[]; created_at: string; updated_at: string };
-const columns = sql`s.id, s.parent_id, s.name, s.client_reference, s.status, s.daily_limit, s.created_at::text, s.updated_at::text,
+type Row = { marketing: { topicId: string; postalAddress: string } | null; id: string; parent_id: string | null; name: string; client_reference: string | null; status: 'active' | 'paused'; daily_limit: number | null; domains: string[]; created_at: string; updated_at: string };
+const columns = sql`
+  (SELECT jsonb_build_object('topicId', p.topic_id, 'postalAddress', p.postal_address)
+   FROM sender_marketing p WHERE p.workspace_id = s.workspace_id AND p.sender_id = s.id) AS marketing,
+  s.id, s.parent_id, s.name, s.client_reference, s.status, s.daily_limit, s.created_at::text, s.updated_at::text,
   coalesce((SELECT jsonb_agg(dc.name ORDER BY dc.name) FROM domain_claims dc WHERE dc.workspace_id = s.workspace_id AND dc.sender_id = s.id), '[]'::jsonb) AS domains`;
 const view = (r: Row) => Sender.parse({ id: r.id, parentId: r.parent_id, name: r.name, clientReference: r.client_reference, status: r.status, dailyLimit: r.daily_limit, domains: r.domains,
+  ...r.marketing && { marketing: r.marketing },
   createdAt: isoTime(r.created_at)!, updatedAt: isoTime(r.updated_at)! });
 
 /** The workspace's root sender: made with the workspace (migration 620), and here for one that has none yet. */
@@ -107,6 +118,12 @@ export function registerSenders(app: App) {
       await fitsWorkspace(c, tx, a.workspaceId, input.dailyLimit);
       await referenced(tx.execute(sql`INSERT INTO senders(id, workspace_id, parent_id, name, client_reference, daily_limit) VALUES (${id}, ${a.workspaceId}, ${root}, ${input.name}, ${input.clientReference ?? null}, ${input.dailyLimit})`));
       if (input.domains.length) await assignDomains(tx, a.workspaceId, id, input.domains);
+      // Never inherit a previous sender's subscribers or change the policy of queued mail.
+      if (input.marketing) {
+        const topic = await createTopic(tx, a.workspaceId, { name: input.marketing.topicName, description: '', subscribedByDefault: false });
+        await tx.execute(sql`INSERT INTO sender_marketing (workspace_id, sender_id, topic_id, postal_address)
+          VALUES (${a.workspaceId}, ${id}, ${topic}, ${postalAddressText(input.marketing.postalAddress)})`);
+      }
     });
     return c.json(view(await read(c.env.db, a.workspaceId, id)), 201);
   });
@@ -126,6 +143,11 @@ export function registerSenders(app: App) {
       if (row.parent_id === null && (input.dailyLimit !== undefined || input.status !== undefined || input.domains !== undefined))
         throw new ApiError(422, 'SENDER_ROOT_FIXED', 'The root sender is the workspace itself: its limit and status are the workspace\u2019s, and it sends from every domain not assigned to a child. Rename it, or change a child.', input.dailyLimit !== undefined ? 'dailyLimit' : input.status !== undefined ? 'status' : 'domains');
       if (input.dailyLimit !== undefined && input.dailyLimit > row.daily_limit!) await fitsWorkspace(c, tx, a.workspaceId, input.dailyLimit, id);
+      if (input.marketing) {
+        const { rows } = await tx.execute(sql`UPDATE sender_marketing SET postal_address = ${postalAddressText(input.marketing.postalAddress)}
+          WHERE workspace_id = ${a.workspaceId} AND sender_id = ${id} RETURNING sender_id`);
+        if (!rows.length) throw new ApiError(422, 'SENDER_MARKETING_NOT_CONFIGURED', 'Only a child created with a marketing profile can change its postal address.', 'marketing');
+      }
       await referenced(tx.execute(sql`UPDATE senders SET name = coalesce(${input.name ?? null}, name),
         client_reference = CASE WHEN ${input.clientReference !== undefined} THEN ${input.clientReference ?? null} ELSE client_reference END,
         daily_limit = coalesce(${input.dailyLimit ?? null}::int, daily_limit), status = coalesce(${input.status ?? null}, status), updated_at = now()

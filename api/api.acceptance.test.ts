@@ -72000,6 +72000,87 @@ describe('Senders', { skip: !FIXTURE_DATABASE_URL && 'needs the fixture database
     });
   });
 
+  test('child marketing profiles require a dedicated opt-in, isolate preference links and freeze the sender footer', async t => {
+    await simulatedSesFixture(t, async ({ runtime, db, local, request, run }) => {
+      runtime.config.senders = true;
+      cleanup(t, async () => { runtime.config.senders = false; });
+      const wid = runtime.config.workspaceId, [a, b, root] = ['north', 'south', 'root'].map(domainName);
+      for (const name of [a, b, root]) await db.query("INSERT INTO domain_claims(name,workspace_id,sending_state) VALUES ($1,$2,'verified')", [name, wid]);
+      const key = ok(await local('POST', '/v1/api-keys', { name: unique('marketing-key'), permissions: ['read', 'send', 'manage'] }), 201).secret as string;
+      const child = (domain: string, topicName: string) => request('POST', '/v1/senders', key, {
+        name: domain, domains: [domain], dailyLimit: 100, marketing: { topicName, postalAddress: '  12 ' + topicName + ' Road  ' },
+      });
+      const north = ok(await child(a, 'North'), 201), south = ok(await child(b, 'South'), 201);
+      const northId = north.marketing.topicId, southId = south.marketing.topicId;
+      assert.notEqual(northId, southId);
+      assert.deepEqual(ok(await request('GET', '/v1/senders/' + north.id, key)).marketing, { topicId: northId, postalAddress: '12 North Road' });
+      error(await child(root, 'North'), 409, 'TOPIC_EXISTS');
+      assert.equal((await db.query('SELECT sender_id FROM domain_claims WHERE workspace_id=$1 AND name=$2', [wid, root])).rows[0].sender_id, null);
+      const contact = ok(await local('POST', '/v1/contacts', { email: address() }), 201);
+      const choose = (status: string, topicId?: string) => local('POST', '/v1/contacts/' + contact.id + '/consent', {
+        topicId, status, source: 'fixture', policyVersion: 'v1', evidence: 'Synthetic preference', occurredAt: new Date().toISOString(),
+      });
+      ok(await choose('subscribed'));
+      const mail = { kind: 'marketing', from: 'hello@' + a, to: contact.email, subject: 'News', text: 'This is a fixture.' };
+      const send = (extra: Json) => request('POST', '/v1/emails/send', key, { ...mail, senderId: north.id, ...extra });
+      error(await send({}), 422, 'SENDER_TOPIC_MISMATCH');
+      error(await send({ topicId: southId }), 422, 'SENDER_TOPIC_MISMATCH');
+      error(await send({ senderId: undefined, from: 'hello@' + root, topicId: northId }), 422, 'SENDER_TOPIC_MISMATCH');
+      assert.equal(error(await send({ topicId: northId }), 422, 'RECIPIENT_INELIGIBLE').details[0].reason, 'topic_unsubscribed');
+      ok(await choose('subscribed', northId));
+      ok(await choose('subscribed', southId));
+      const batch = await request('POST', '/v1/emails/batch', key, { senderId: north.id, emails: [{ ...mail, topicId: northId }, mail] });
+      assert.equal(error(batch, 422, 'SENDER_TOPIC_MISMATCH').field, 'emails.1.topicId');
+      const childKey = ok(await request('POST', '/v1/api-keys', key, { name: unique('north'), senderId: north.id }), 201).secret;
+      error(await request('POST', '/v1/emails/send', childKey, { ...mail, topicId: southId }), 422, 'SENDER_TOPIC_MISMATCH');
+      const sent = ok(await request('POST', '/v1/emails/send', childKey, { ...mail, topicId: northId }), 202);
+      const general = ok(await send({ senderId: undefined, from: 'hello@' + root }), 202);
+      await run('email.dispatch');
+      const content = ok(await local('GET', '/v1/emails/' + sent.id + '/content')).text;
+      assert.ok(content.includes('12 North Road') && !content.includes(FIXTURE_POSTAL_ADDRESS));
+      const path = new URL(/Unsubscribe:\s*(https?:\/\/\S+)/.exec(content)![1]).pathname;
+      const page = ok(await request('GET', path, undefined));
+      assert.ok(page.includes('North') && !page.includes('South') && !page.includes('Unsubscribe from all'));
+      const generalContent = ok(await local('GET', '/v1/emails/' + general.id + '/content')).text;
+      const generalPath = new URL(/Unsubscribe:\s*(https?:\/\/\S+)/.exec(generalContent)![1]).pathname;
+      const generalPage = ok(await request('GET', generalPath, undefined));
+      assert.ok(!generalPage.includes('North') && !generalPage.includes('South'));
+      const post = (form: string, target = path) => request('POST', target, undefined, form, { 'content-type': 'application/x-www-form-urlencoded' });
+      ok(await post('preferences=save&shown=' + northId, generalPath));
+      ok(await post('preferences=save&shown=' + southId));
+      const states = async () => Object.fromEntries(ok(await local('GET', '/v1/contacts/' + contact.id)).topics.map((r: Json) => [r.topicId, r.subscribed]));
+      assert.deepEqual(await states(), { [northId]: true, [southId]: true });
+      const queued = ok(await send({ topicId: northId }), 202);
+      ok(await local('PATCH', '/v1/topics/' + northId, { archived: true }));
+      error(await send({ topicId: northId }), 422, 'TOPIC_NOT_FOUND');
+      ok(await post('preferences=all'));
+      ok(await post('List-Unsubscribe=One-Click'));
+      await run('email.dispatch');
+      assert.equal((await db.query('SELECT suppression_reason FROM sending_emails WHERE workspace_id=$1 AND id=$2', [wid, queued.id])).rows[0].suppression_reason, 'topic_unsubscribed');
+      ok(await local('PATCH', '/v1/topics/' + northId, { archived: false }));
+      assert.deepEqual(await states(), { [northId]: false, [southId]: true });
+      const other = { senderId: south.id, from: 'hello@' + b, topicId: southId };
+      ok(await send(other), 202);
+      const list = ok(await local('POST', '/v1/lists', { name: unique('marketing-list') }), 201);
+      ok(await local('POST', '/v1/lists/' + list.id + '/members', { contactIds: [contact.id] }));
+      const draft = async (topicId?: string) => ok(await local('POST', '/v1/campaigns', {
+        name: unique('profile'), from: other.from, subject: 'News', html: '<p>Synthetic.</p>', topicId, audience: { listId: list.id },
+      }), 201);
+      const wrong = await draft(northId);
+      error(await local('POST', '/v1/campaigns/' + wrong.id + '/send', { revision: wrong.revision }), 422, 'SENDER_TOPIC_MISMATCH');
+      const good = await draft(southId), base = '/v1/campaigns/' + good.id;
+      assert.ok(ok(await local('GET', base + '/preview')).text.includes('12 South Road'));
+      ok(await local('POST', base + '/schedule', { revision: good.revision, scheduledAt: new Date(Date.now() + 86_400_000).toISOString() }), 202);
+      ok(await request('PATCH', '/v1/senders/' + south.id, key, { marketing: { postalAddress: '123 New Road' } }));
+      assert.ok(ok(await local('GET', base + '/preview')).text.includes('12 South Road'));
+      const updated = ok(await send(other), 202);
+      assert.ok(ok(await local('GET', '/v1/emails/' + updated.id + '/content')).text.includes('123 New Road'));
+      ok(await choose('unsubscribed'));
+      assert.equal(error(await send(other), 422, 'RECIPIENT_INELIGIBLE').details[0].reason, 'unsubscribed');
+      ok(await send({ kind: 'transactional' }), 202);
+    });
+  });
+
   test('a campaign from a child sender\u2019s domain goes through that sender: its run releases no more than its daily limit has left, holds while it is paused, and fails once the domain is taken from it', async t => {
     await simulatedSesFixture(t, async ({ runtime, db, local, request, run, jobs }) => {
       runtime.config.senders = true;

@@ -212,6 +212,7 @@ static CAMPAIGN_PREVIEW_IMAGE: Statement = read_statement_gated!(
         r#"
         OR coalesce(jsonb_typeof(c.draft->'unsubscribePageUrl'), 'null') NOT IN ('string', 'null')
         OR coalesce(jsonb_typeof(c.draft->'requiredNotice'), 'null') NOT IN ('boolean', 'null')
+        OR (NOT f.frozen AND EXISTS (SELECT 1 FROM sender_marketing p WHERE p.workspace_id = c.workspace_id AND p.topic_id = c.draft->>'topicId'))
         OR coalesce(octet_length(x.postal_address), 0) > 8192
         OR coalesce(octet_length(x.found_link), 0) > 2048
         OR ($6::bool AND x.found_link IS NULL AND NOT f.notice)

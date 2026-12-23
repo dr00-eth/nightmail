@@ -586,10 +586,12 @@ static UNSUBSCRIBE_LINK: Statement = Statement::read(
   LIMIT 1
 )
 SELECT tok.workspace_id, tok.email, tok.page_url, tok.topic_id, served.ok AS served,
+  EXISTS (SELECT 1 FROM sender_marketing p WHERE p.workspace_id = tok.workspace_id AND p.topic_id = tok.topic_id) AS sender_scoped,
   CASE WHEN served.ok THEN coalesce((
     SELECT jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'archived', t.archived_at IS NOT NULL) ORDER BY t.id)
     FROM audience_topics t
     WHERE t.workspace_id = tok.workspace_id AND (t.archived_at IS NULL OR t.id = tok.topic_id)
+      AND preference_topic_visible(t.workspace_id, tok.topic_id, t.id)
   ), '[]'::jsonb) ELSE '[]'::jsonb END AS topics
 FROM tok JOIN served ON true",
 );
@@ -622,13 +624,13 @@ static PREFERENCES_CONTACT: Statement = Statement::write(
 );
 
 /// `recordPreferences`: every topic that isn't archived, with whether it reaches the contact
-/// (`api/src/audience/topics.ts topicStates`). Parameters: workspace, contact.
+/// (`api/src/audience/topics.ts topicStates`). Parameters: workspace, contact, link topic or null.
 static PREFERENCES_TOPICS: Statement = Statement::write(
     "write_w2c_preferences_topics",
-    &[Type::TEXT, Type::TEXT],
+    &[Type::TEXT, Type::TEXT, Type::TEXT],
     "SELECT t.id, t.name, coalesce(c.subscribed, t.subscribed_by_default) AS subscribed \
      FROM audience_topics t LEFT JOIN audience_contact_topics c ON c.workspace_id = t.workspace_id AND c.topic_id = t.id AND c.contact_id = $2 \
-     WHERE t.workspace_id = $1 AND t.archived_at IS NULL ORDER BY t.id",
+     WHERE t.workspace_id = $1 AND t.archived_at IS NULL AND preference_topic_visible(t.workspace_id, $3, t.id) ORDER BY t.id",
 );
 
 pub(crate) fn statements() -> Vec<&'static Statement> {
@@ -2662,6 +2664,7 @@ struct Link {
     email: String,
     page_url: Option<String>,
     topic_id: Option<String>,
+    sender_scoped: bool,
     served: bool,
     /// The workspace's topics that aren't archived, and the link's own whether archived or not.
     topics: Vec<LinkTopic>,
@@ -2681,6 +2684,7 @@ fn link_row(row: &Row) -> Result<Link, Failure> {
         email: column(row, "email")?,
         page_url: column(row, "page_url")?,
         topic_id: column(row, "topic_id")?,
+        sender_scoped: column(row, "sender_scoped")?,
         served: column(row, "served")?,
         topics: serde_json::from_value(topics).map_err(|_| Failure::internal())?,
     })
@@ -2884,16 +2888,21 @@ async fn link_write(
 ) -> Result<Written, Failure> {
     let workspace = link.workspace_id.as_str();
     match form.preferences {
-        Some(Preferences::Save) => {
-            record_preferences(tx, workspace, &link.email, &form.shown, &form.on)
-                .await
-                .map(Written::Saved)
-        }
-        Some(Preferences::All) => {
+        Some(Preferences::Save) => record_preferences(
+            tx,
+            workspace,
+            &link.email,
+            link.topic_id.as_deref(),
+            &form.shown,
+            &form.on,
+        )
+        .await
+        .map(Written::Saved),
+        Some(Preferences::All) if !link.sender_scoped => {
             record_unsubscribe(tx, shared, workspace, &link.email, "preferences").await?;
             Ok(Written::Everything)
         }
-        None => {
+        None | Some(Preferences::All) => {
             let source = if form.footer {
                 "footer-confirm"
             } else {
@@ -3020,6 +3029,7 @@ async fn record_preferences(
     tx: &mut WriteTx<'_>,
     workspace: &str,
     email: &str,
+    topic_id: Option<&str>,
     shown: &[String],
     on: &[String],
 ) -> Result<Option<Vec<String>>, Failure> {
@@ -3035,7 +3045,7 @@ async fn record_preferences(
         return Ok(None);
     }
     let rows = tx
-        .query(&PREFERENCES_TOPICS, &[&workspace, &contact.id])
+        .query(&PREFERENCES_TOPICS, &[&workspace, &contact.id, &topic_id])
         .await
         .map_err(map_db_error)?;
     let (mut choices, mut names) = (Vec::new(), Vec::new());

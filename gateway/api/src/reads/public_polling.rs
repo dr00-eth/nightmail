@@ -121,11 +121,13 @@ SELECT tok.page_url, tok.topic_id, served.ok AS served, (SELECT contact.consent 
   CASE WHEN served.ok THEN coalesce((
     SELECT jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'description', t.description,
       'subscribed', coalesce(ct.subscribed, t.subscribed_by_default), 'chosen', ct.topic_id IS NOT NULL,
-      'archived', t.archived_at IS NOT NULL) ORDER BY t.id)
+      'archived', t.archived_at IS NOT NULL,
+      'sender_scoped', EXISTS (SELECT 1 FROM sender_marketing p WHERE p.workspace_id = t.workspace_id AND p.topic_id = t.id)) ORDER BY t.id)
     FROM audience_topics t
     LEFT JOIN audience_contact_topics ct ON ct.workspace_id = t.workspace_id AND ct.topic_id = t.id
       AND ct.contact_id = (SELECT contact.id FROM contact)
     WHERE t.workspace_id = tok.workspace_id AND (t.archived_at IS NULL OR t.id = tok.topic_id)
+      AND preference_topic_visible(t.workspace_id, tok.topic_id, t.id)
   ), '[]'::jsonb) ELSE '[]'::jsonb END AS topics
 FROM tok JOIN served ON true",
 );
@@ -647,6 +649,8 @@ struct Topic {
     subscribed: bool,
     chosen: bool,
     archived: bool,
+    #[serde(default)]
+    sender_scoped: bool,
 }
 
 fn link_row(row: &Row) -> Result<Link, Failure> {
@@ -864,6 +868,9 @@ fn preferences_body(
         } else {
             out.push_str("</div>");
         }
+    }
+    if linked.is_some_and(|topic| topic.sender_scoped) {
+        return out;
     }
     if linked.is_some() {
         out.push_str(&format!(
@@ -1793,6 +1800,18 @@ mod tests {
             consent: consent.map(str::to_owned),
             topics: stored(value(topics)).unwrap(),
         }
+    }
+
+    #[test]
+    fn a_sender_topic_never_offers_the_workspace_unsubscribe_form() {
+        let scoped = link(
+            Some("subscribed"),
+            r#"[{"id":"t","name":"News","description":"","subscribed":true,"chosen":true,"archived":false,"sender_scoped":true}]"#,
+            Some("t"),
+        );
+        let (_, body) = link_view(&scoped, "");
+        assert!(body.contains("Unsubscribe from News"));
+        assert!(!body.contains("Unsubscribe from all"));
     }
 
     #[test]

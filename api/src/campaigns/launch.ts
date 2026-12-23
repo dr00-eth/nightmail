@@ -16,6 +16,7 @@ import { postalAddressRequired } from '../sending/outbound-content.js';
 import { linkChoice } from '../domains/link-domains.js';
 import { canonical } from '../core/idempotency.js';
 import { admission, actorJson, admitted, type Refused, type Admitted, refusal } from '../sending/admission.js';
+import { senderMarketingAddress } from '../senders/marketing.js';
 import { campaignThrough } from '../senders/gate.js';
 import { scope, type Pacing, type ConsentConfirmation, findCampaign, readyCampaign, loadScreen, campaignSendRegion, sharedConnection, probeSize, captureTimedOut, now, CAMPAIGN_RENDERER_VERSION } from '../sending/schemas.js';
 import { queueCampaignStats } from './stats.js';
@@ -108,11 +109,11 @@ export async function launch(runtime: Runtime, db: DbExecutor, a: Actor, campaig
     throw new ApiError(409, 'CAMPAIGN_LOCKED', 'Another request is sending this campaign; fetch it to see its state.', undefined, true);
   // The footer's postal address (CAN-SPAM), read once and frozen in the review: every copy and rebuild of this launch
   // shows the same one. Without it the launch is refused after the admission check below, before anything is captured.
-  const postalAddress = await workspacePostalAddress(runtime, db, a.workspaceId);
-  const draft = { ...readyCampaign(row.draft), ...postalAddress ? { postalAddress } : {} };
-  // The campaign goes through the sender its From domain is assigned to (senders/gate.ts): admission refuses a paused
-  // sender, or a senderId that isn't that sender, at the first decision below, before anything is captured.
-  await campaignThrough(c, db, a, draft.from, input.senderId);
+  const ready = readyCampaign(row.draft);
+  await campaignThrough(c, db, a, ready.from, input.senderId);
+  const postalAddress = await senderMarketingAddress(db, a, [{ kind: ready.requiredNotice ? 'transactional' : 'marketing', topicId: ready.topicId }])
+    ?? await workspacePostalAddress(runtime, db, a.workspaceId);
+  const draft = { ...ready, ...postalAddress ? { postalAddress } : {} };
   // A required notice: still allowed for this workspace, and confirmed by the sender as having no promotion.
   await requiredNoticesAllowed(db, draft, a.workspaceId);
   if (draft.requiredNotice && !input.confirmRequiredNotice) throw new ApiError(422, 'REQUIRED_NOTICE_UNCONFIRMED', 'Confirm that this is a required notice with no promotion (confirmRequiredNotice: true).', 'confirmRequiredNotice');

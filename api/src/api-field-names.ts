@@ -912,6 +912,7 @@ export const API_FIELD_NAMES: readonly string[] = [
   "topic",
   "topicExcluded",
   "topicId",
+  "topicName",
   "topics",
   "total",
   "totalCents",

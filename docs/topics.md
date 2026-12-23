@@ -35,6 +35,25 @@ Unsubscribing from all marketing always overrides topic choices. Transactional e
 - **Direct API:** set `topicId` on `POST /v1/emails/send` ([`sendEmail`](/docs/api/sendEmail)) or on individual items in `POST /v1/emails/batch` ([`sendEmailBatch`](/docs/api/sendEmailBatch)) with `kind: "marketing"`. Passing `topicId` on a transactional send returns `422 TOPIC_REQUIRES_MARKETING`.
 - **Campaign draft:** set `topicId` on the campaign draft. Passing an unknown or archived topic ID returns `422 TOPIC_NOT_FOUND`.
 
+## A child sender’s marketing
+
+On installations with child senders enabled, a workspace manager can give a new child its own opt-in topic and footer. Add the following property to the body of `POST /v1/senders`.
+
+```json
+{
+  "marketing": {
+    "topicName": "North Bakery news",
+    "postalAddress": "12 Example Road\nExample, CA 90001"
+  }
+}
+```
+
+Creation also makes a fresh topic with `subscribedByDefault: false`. It counts toward the workspace limit of 100 active topics. Record an explicit opt-in with `updateContactConsent` for the returned `marketing.topicId`. The contact must also be subscribed to workspace marketing. Global unsubscribes and suppressions still apply.
+
+Use that exact `topicId` for every marketing email, including each marketing item in a batch, and on campaign drafts sent by this child. Omitting it or using it with a different sender returns `422 SENDER_TOPIC_MISMATCH` at send time. A child’s preference link only shows and updates its topic. Other preference pages omit it. Workspace-wide unsubscribe links still stop all marketing.
+
+A manager can change `marketing.postalAddress` with `PATCH /v1/senders/{id}` for future sends. Launched campaigns retain their earlier address. The topic binding is permanent so a new sender cannot inherit another sender’s subscriptions or change the meaning of past links. Existing children and transactional mail keep their current behavior. Contacts, suppression and reporting still belong to the workspace.
+
 ## Unsubscribe links and preference page
 
 Each marketing email receives a unique token (`^u_[a-f0-9]{64}$`) served on the mail's link host at `/unsubscribe/{token}` with `Cache-Control: no-store, max-age=0`, `Referrer-Policy: no-referrer`, and `X-Robots-Tag: noindex, nofollow`.

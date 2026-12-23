@@ -10,6 +10,7 @@ import { isSimulatedSes, getSes } from '../core/ses.js';
 import { log } from '../log.js';
 import { countScreened } from '../core/states.js';
 import { productName } from '../brand.js';
+import { senderMarketingAddress } from '../senders/marketing.js';
 import { resolveDomainSender } from '../senders/gate.js';
 import type { ScreenResult } from '../screening/classifier.js';
 import type { SendScope } from './scope.js';
@@ -637,7 +638,8 @@ export async function admitEmails(call: SendCall, a: Actor, input: SendRequest |
   // Marketing mail's footer carries the workspace's postal address when it has one. Unlike a campaign, a marketing send
   // without one is not refused: its caller writes the whole message and may include the address itself.
   const marketing = mails.some(m => m.kind === 'marketing'), db = call.db ?? call.runtime.db;
-  const address = marketing ? options.postalAddress ?? await workspacePostalAddress(call.runtime, db, a.workspaceId) : null;
+  const senderAddress = marketing ? await senderMarketingAddress(db, a, mails, batch) : null;
+  const address = marketing ? senderAddress ?? options.postalAddress ?? await workspacePostalAddress(call.runtime, db, a.workspaceId) : null;
   // Its unsubscribe link goes on the link domain (src/domains/link-domains.ts; a domain's own active link host when those are on),
   // whose use these recipients are recorded in; refused while the workspace is paused.
   const choose = marketing ? linkChoices(call.runtime, db, a.workspaceId) : undefined;

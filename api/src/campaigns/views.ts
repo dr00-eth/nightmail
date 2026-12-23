@@ -11,6 +11,7 @@ import { type CampaignState, campaignEditable, CAMPAIGN_ACTIVE, CAMPAIGN_RUNNING
 import { roomName } from './room-protocol.js';
 import { realDestination, CAMPAIGN_TESTS } from '../sending/hosted-sending.js';
 import { emails, type EmailStatus, campaigns, type CampaignDraft, type ReviewedRecipient } from '../db/sending.js';
+import { resolveDomainSender } from '../senders/gate.js';
 import { postalAddressOf } from '../sending/outbound-content.js';
 import { linkBudget, linkReview, linkChoice, foundLinkOrigin, sharedLinkEstimate, type LinkBudget } from '../domains/link-domains.js';
 import { type CheckMail, splitMailbox } from '../sending/sendability/schema.js';
@@ -362,13 +363,21 @@ export async function campaignWithFooter(runtime: Runtime, a: Actor, campaignId:
   const frozen = sql`${campaigns.reviewId} IS NOT NULL AND NOT (${campaigns.state}='draft' OR (${campaigns.state}='failed' AND ${campaigns.expanded}=0))`;
   // The link host its copies use (src/domains/link-domains.ts): the one its launch froze, else the sender's active one now.
   const sender = sql`lower(split_part(${campaigns.draft}->>'from','@',2))`;
-  const [found] = await runtime.db.select({ row: campaigns, address: sql<string | null>`CASE WHEN ${frozen}
+  const [found] = await runtime.db.select({ row: campaigns, frozen: sql<boolean>`${frozen}`, address: sql<string | null>`CASE WHEN ${frozen}
       THEN (SELECT r.draft->>'postalAddress' FROM sending_campaign_reviews r WHERE r.workspace_id=${a.workspaceId} AND r.id=${campaigns.reviewId})
       ELSE ${postalAddressOf(runtime.config.multiTenant, a.workspaceId)} END`,
     link: sql<string | null>`coalesce(CASE WHEN ${frozen} THEN (SELECT r.draft->>'linkOrigin' FROM sending_campaign_reviews r WHERE r.workspace_id=${a.workspaceId} AND r.id=${campaigns.reviewId}) END,
       (SELECT 'https://'||h.hostname FROM link_hosts h WHERE h.workspace_id=${a.workspaceId} AND h.status='active' AND (h.domain=${sender} OR right(${sender},length(h.domain)+1)='.'||h.domain) ORDER BY length(h.domain) DESC LIMIT 1))` })
     .from(campaigns).where(campaignWhere(a, campaignId));
   if (!found) return notFound('Campaign');
+  if (!found.frozen && runtime.config.senders && found.row.draft.topicId && !found.row.draft.requiredNotice) {
+    const sender = await resolveDomainSender(runtime, runtime.db, a, found.row.draft.from);
+    if (sender) {
+      const { rows: [profile] } = await runtime.db.execute<{ postal_address: string }>(sql`SELECT postal_address FROM sender_marketing
+        WHERE workspace_id = ${a.workspaceId} AND sender_id = ${sender} AND topic_id = ${found.row.draft.topicId}`);
+      if (profile) found.address = profile.postal_address;
+    }
+  }
   // Without one, the link domain its copies would link on now, unless the workspace is paused (src/domains/link-domains.ts): its
   // tests and previews show it. Nothing is recorded: a test is transactional, and its copies record as they are released.
   const link = found.link ?? (runtime.config.linkHost && !found.row.draft.requiredNotice

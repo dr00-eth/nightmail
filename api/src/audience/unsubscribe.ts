@@ -66,14 +66,15 @@ export function registerUnsubscribe(app: App) {
     // The preference page's own forms: Save, and everything from a link about one topic. One-click and the confirmation
     // below never carry these fields.
     if (form.preferences === 'save') {
-      const changed = await audience.recordPreferences(c.env, token.workspaceId, token.email, list(form.shown), new Set(list(form.topic)));
+      const changed = await audience.recordPreferences(c.env, token.workspaceId, token.email, token.topicId, list(form.shown), new Set(list(form.topic)));
       // Unsubscribed from everything (or no longer a contact): there was nothing left to save.
       if (!changed) return c.html(unsubscribePage('Already unsubscribed', `<p>You’re unsubscribed from all marketing emails from this sender, so there was nothing to change.</p>${again}`), 200);
       // The page only removes: a topic asked to be turned on is ignored (recordPreferences), so only what was left can show here.
       const names = changed.map(choice => escapeText(choice.name)).join(', ');
       return c.html(unsubscribePage(names ? 'Preferences saved' : 'Nothing changed', `${names ? `<p>You’ll no longer receive: ${names}.</p>` : '<p>Your topics are as they were.</p>'}${again}`), 200);
     }
-    if (form.preferences === 'all') {
+    // A sender-bound link can never revoke another business's consent, even with a crafted form.
+    if (form.preferences === 'all' && !linked?.senderScoped) {
       await audience.recordUnsubscribe(c.env, token.workspaceId, token.email, 'preferences');
       return c.html(unsubscribePage('You’re unsubscribed', '<p>You will no longer receive marketing emails from this sender.</p>'), 200);
     }
@@ -97,7 +98,7 @@ const button = (label: string, secondary = false) => `<button type="submit"${sec
  * workspace as a checkbox with Save, then everything. Each is its own POST form; a GET changes nothing. A person
  * unsubscribed from everything sees that and no choices: only fresh consent, recorded by the sender, lifts it.
  */
-function preferencesBody(prefs: { consent: string | null; topics: { id: string; name: string; description: string; subscribed: boolean; chosen: boolean }[]; linked: { id: string; name: string; subscribed: boolean } | null }, destination: string) {
+function preferencesBody(prefs: { consent: string | null; topics: { id: string; name: string; description: string; subscribed: boolean; chosen: boolean }[]; linked: { id: string; name: string; subscribed: boolean; senderScoped: boolean } | null }, destination: string) {
   if (prefs.consent === 'unsubscribed') return '<p>You’re unsubscribed from all marketing emails from this sender, so you don’t get any of these. To get them again, ask the sender.</p>';
   // The page only removes. A topic the person still gets is a checkbox they can clear; one they left shows as off, with no
   // control (no name, so nothing is posted for it, script or not); an opt-in topic they never joined isn't offered at all.
@@ -115,6 +116,7 @@ function preferencesBody(prefs: { consent: string | null; topics: { id: string; 
       : `<div class="topic off"><input type="checkbox" disabled aria-label="${escapeText(topic.name)}: unsubscribed">${text(topic, 'You’ve unsubscribed from this. To get it again, ask the sender.')}</div>`).join('')}
     </fieldset>${current ? `${button('Save')}</form>` : '</div>'}` : '';
   // A link about one topic leaves everything with the page's own field; any other link's confirmation is today's.
+  if (prefs.linked?.senderScoped) return `${linked ?? ''}${choices}`;
   const all = prefs.linked
     ? `<form method="post"><input type="hidden" name="preferences" value="all"><p class="muted">Or stop all marketing emails from this sender.</p>${button('Unsubscribe from all', true)}</form>`
     : `<form method="post"><input type="hidden" name="confirm" value="footer"><p class="muted">Or stop all marketing emails from this sender.${destination}</p>${button('Unsubscribe from all', !!choices)}</form>`;

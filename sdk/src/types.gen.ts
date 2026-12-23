@@ -8123,6 +8123,13 @@ export type Sender = {
     name: string;
     clientReference: string | null;
     /**
+     * When present, marketing requires this sender’s opt-in topic and uses its postal address.
+     */
+    marketing?: {
+        topicId: string;
+        postalAddress: string;
+    };
+    /**
      * paused: its sends are refused with 403 SENDER_PAUSED and the mail it already queued waits until it is active again; other senders are unaffected. The root is always active.
      */
     status: 'active' | 'paused';
@@ -8139,6 +8146,16 @@ export type Sender = {
 };
 
 export type CreateSender = {
+    /**
+     * Create a dedicated opt-in topic for this new child. Its marketing requires that topicId and workspace consent. The topic binding is permanent.
+     */
+    marketing?: {
+        topicName: string;
+        /**
+         * Postal address for this sender’s marketing footer.
+         */
+        postalAddress: string;
+    };
     name: string;
     /**
      * Your own ID for it (a customer or account ID in your system), unique in the workspace.
@@ -8159,6 +8176,15 @@ export type CreateSender = {
 };
 
 export type UpdateSender = {
+    /**
+     * Update an existing marketing profile’s address for future sends.
+     */
+    marketing?: {
+        /**
+         * Postal address for this sender’s marketing footer.
+         */
+        postalAddress: string;
+    };
     name?: string;
     /**
      * null removes it.

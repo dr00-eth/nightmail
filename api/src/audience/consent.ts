@@ -177,11 +177,11 @@ export async function linkPreferences(db: DbExecutor, workspaceId: string, email
  * made since the page was shown is left alone, and a person unsubscribed from everything, or with no contact, changes
  * nothing here. Returns the topics it turned off, or null for such a person.
  */
-export async function recordPreferences(runtime: Runtime, workspaceId: string, email: string, shown: string[], on: Set<string>) {
+export async function recordPreferences(runtime: Runtime, workspaceId: string, email: string, topicId: string | null, shown: string[], on: Set<string>) {
   return runtime.db.transaction(async tx => {
     const [contact] = await tx.select().from(contacts).where(and(eq(contacts.workspaceId, workspaceId), eq(contacts.email, email.trim().toLowerCase()), isNull(contacts.deletedAt))).limit(1).for('update');
     if (contact?.marketingConsent !== 'subscribed') return null;
-    const off = (await topicStates(tx, workspaceId, contact.id, null)).filter(topic => !topic.archived && topic.subscribed && shown.includes(topic.id) && !on.has(topic.id));
+    const off = (await topicStates(tx, workspaceId, contact.id, topicId)).filter(topic => !topic.archived && topic.subscribed && shown.includes(topic.id) && !on.has(topic.id));
     if (off.length) await recordTopicChoices(tx, workspaceId, contact, off.map(topic => ({ topicId: topic.id, subscribed: false })), { source: 'preferences', evidence: RECIPIENT_EVIDENCE.preferences, occurredAt: new Date().toISOString(), actorKeyId: null }, false);
     return off.map(topic => ({ topicId: topic.id, name: topic.name }));
   });
