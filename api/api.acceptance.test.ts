@@ -57105,6 +57105,19 @@ ${Array.from({length:6},(_,i)=>`<tr><td id="templateSection${i+2}" style="paddin
           assert.ok(Buffer.byteLength(banePayload.data.message.text) + Buffer.byteLength(banePayload.data.message.html) <= BODY_LIMIT);
         }
       });
+      await t.test('routing: junk reaches only webhooks with junk include, as message.junk', async () => {
+        await call('PATCH', '/v1/inbound/policy', { spam: 'store' });
+        await call('PATCH', '/v1/routing/routes/support', { to: [box.id, hook.id, inbound.id] });
+        const m = await ingest('route-junk', [box.address], { ...cleanScans, spamVerdict: { status: 'FAIL' } });
+        assert.deepEqual(
+          (
+            await db.query("SELECT webhook_id,payload->>'type' AS type FROM mailbox_webhook_deliveries WHERE payload->>'messageId'=$1", [
+              m.id,
+            ])
+          ).rows,
+          [{ webhook_id: inbound.id, type: 'message.junk' }],
+        );
+      });
       await t.test('routing: both webhook formats expose the stored attachment metadata and signal incomplete parsing', async () => {
         const { deliverInboundWebhook } = await import('./src/mailbox/inbound/webhook.js');
         const mid = 'webhook-attachment';
@@ -57146,19 +57159,6 @@ ${Array.from({length:6},(_,i)=>`<tr><td id="templateSection${i+2}" style="paddin
         }
         await db.query('UPDATE mail_messages SET body_truncated=true WHERE workspace_id=$1 AND id=$2', [wid, messageId]);
         assert.equal((await render('inbound')).bodyTruncated, true);
-      });
-      await t.test('routing: junk reaches only webhooks with junk include, as message.junk', async () => {
-        await call('PATCH', '/v1/inbound/policy', { spam: 'store' });
-        await call('PATCH', '/v1/routing/routes/support', { to: [box.id, hook.id, inbound.id] });
-        const m = await ingest('route-junk', [box.address], { ...cleanScans, spamVerdict: { status: 'FAIL' } });
-        assert.deepEqual(
-          (
-            await db.query("SELECT webhook_id,payload->>'type' AS type FROM mailbox_webhook_deliveries WHERE payload->>'messageId'=$1", [
-              m.id,
-            ])
-          ).rows,
-          [{ webhook_id: inbound.id, type: 'message.junk' }],
-        );
       });
       await t.test('rules: ordered shaped webhook reuse routing, one admission and two or three ingest trips', async (it) => {
         const path='/v1/rules',config={rules:[{key:'triage',source:'export default function route(email,ctx){ label("handled");endpoints["support-hook"]( {subject:email.subject,recipient:ctx.recipient}) }'}],attachments:[{target:box.id,rule:'triage'}]};
