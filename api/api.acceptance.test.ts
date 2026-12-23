@@ -72265,7 +72265,7 @@ describe('Senders', { skip: !FIXTURE_DATABASE_URL && 'needs the fixture database
       error(await request('POST', '/v1/emails/send', childAKey, mail({ from: `hello@${b}` })), 403, 'SENDER_DOMAIN_NOT_ASSIGNED');
       error(await request('POST', '/v1/inbound/threads', childAKey, { addressId: box.id, to: ['outside@example.net'], subject: 'Nope', text: 'Nope.' }), 403, 'ADMIN_REQUIRED');
       const { resolveDomainSender } = await import('./src/senders/gate.js');
-      assert.equal(await resolveDomainSender(runtime, runtime.db, { workspaceId: wid, keyId: 'child-key', permissions: ['send'], domains: [], senderId: childA.id }, `hello@${b}`), childA.id);
+      assert.equal(await resolveDomainSender(runtime, runtime.db, { workspaceId: wid, senderId: childA.id }, `hello@${b}`), childA.id);
       // Longest-suffix match: an unassigned subdomain claim resolves to root (undefined), not its parent childA.
       await db.query("INSERT INTO domain_claims(name,workspace_id,sending_state,sender_id) VALUES ($1,$2,'verified',NULL)", [`sub.${a}`, wid]);
       const wsActor = { workspaceId: wid, keyId: createdKey.id as string, permissions: ['send'] as ('send')[], domains: [] };
@@ -72294,6 +72294,19 @@ describe('Senders', { skip: !FIXTURE_DATABASE_URL && 'needs the fixture database
       error(await change(first.id, { domains: [domain] }), 409, 'DOMAIN_ASSIGNED');
       error(await change(second.id, { fromAddresses: [a] }), 409, 'ADDRESS_ASSIGNED');
       assert.deepEqual(ok(await request('GET', '/v1/senders/' + second.id, key)).fromAddresses, [b]);
+      // Mailbox sends and replies check the From before storing any files. Hosted must
+      // resolve the same child here as at admission, even for a shared domain.
+      const { resolveAttachments } = await import('./src/mailbox/send.js');
+      const { uploadKey } = await import('./src/core/storage-keys.js');
+      const id = unique('att'), mailbox = { workspaceId: wid, domainId: unique('mdom'), id: unique('mbx') };
+      await db.query("INSERT INTO mailbox_domains(id,workspace_id,domain_id,name,region,status) VALUES($1,$2,$1,$3,$4,'active')", [mailbox.domainId, wid, domain, REGION]);
+      await db.query("INSERT INTO sending_attachments(id,workspace_id,filename,content_type,storage_key,checksum,size,disposition) VALUES($1,$2,'note.txt','text/plain',$3,'fixture',1,'attachment')", [id, wid, uploadKey(wid, id)]);
+      const hosted = { ...runtime, config: { ...runtime.config, multiTenant: true } };
+      const [file] = await resolveAttachments(hosted, mailbox, [{ id }], a);
+      assert.equal(file!.id, id);
+      const tracked = { workspaceId: wid, keyId: 'tracked', permissions: ['send' as const], domains: [] };
+      await assert.rejects(resolveAttachments(hosted, mailbox, [{ id }], a, tracked), { code: 'SENDER_DOMAIN_NOT_ASSIGNED' });
+      await assert.rejects(resolveAttachments(hosted, mailbox, [{ id }], a, { ...tracked, senderId: second.id }), { code: 'SENDER_DOMAIN_NOT_ASSIGNED' });
       const childKey = ok(await request('POST', '/v1/api-keys', key, { name: unique('address-key'), senderId: first.id }), 201).secret;
       error(await send(key, a), 403, 'SENDER_DOMAIN_NOT_ASSIGNED');
       error(await send(childKey, b), 403, 'SENDER_DOMAIN_NOT_ASSIGNED');

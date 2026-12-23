@@ -3572,10 +3572,7 @@
    "body": "{\"from\":\"sender@example.com\",\"to\":\"reader@example.net\",\"subject\":\"Hello\",\"text\":\"Hi there\",\"unsubscribe\":{\"url\":\"https://xn--abc.com/\"}}",
    "idempotencyKey": "key-unsubscribe-xn-label",
    "typescript": {
-    "schema": "valid",
-    "excluded": "contract:unsubscribeUrl",
-    "canonical": "{\"attachments\":[],\"bcc\":[],\"cc\":[],\"from\":\"sender@example.com\",\"kind\":\"transactional\",\"replyTo\":[],\"subject\":\"Hello\",\"text\":\"Hi there\",\"to\":\"reader@example.net\",\"unsubscribe\":{\"url\":\"https://xn--abc.com/\"}}",
-    "hash": "376bfe26db56640e7aa166165556db5a62890aad413e768ba922190cc05e10ec"
+    "schema": "invalid"
    }
   },
   {

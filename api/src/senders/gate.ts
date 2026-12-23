@@ -67,7 +67,7 @@ export async function campaignThrough(c: Ctx, db: DbExecutor, a: Actor, from: st
  * workspace-level actor without an explicit `senderId`. Never overrides an existing `a.senderId`, so a credential bound
  * to one child sender cannot escape to another.
  */
-export async function resolveDomainSender(runtime: Pick<Runtime, 'config'>, db: DbExecutor, a: Actor, from: string): Promise<string | undefined> {
+export async function resolveDomainSender(runtime: Pick<Runtime, 'config'>, db: DbExecutor, a: Pick<Actor, 'workspaceId' | 'senderId'>, from: string): Promise<string | undefined> {
   if (!runtime.config.senders || a.senderId) return a.senderId;
   const host = from.slice(from.lastIndexOf('@') + 1).trim().toLowerCase();
   if (!host) return undefined;

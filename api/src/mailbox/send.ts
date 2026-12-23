@@ -48,7 +48,7 @@ type ResolvedAttachment = typeof sendingAttachments.$inferSelect;
 type MailboxRow = typeof mailboxes.$inferSelect;
 type MessageRow = typeof mailMessages.$inferSelect;
 /** Resolve to immutable sending uploads before admission, never inside a message transaction. */
-export async function resolveAttachments(runtime:Runtime, mailbox:Pick<MailboxRow,'id'|'workspaceId'|'domainId'>, items:AttachmentInput[],from:string):Promise<ResolvedAttachment[]> {
+export async function resolveAttachments(runtime:Runtime, mailbox:Pick<MailboxRow,'id'|'workspaceId'|'domainId'>, items:AttachmentInput[],from:string, trackedActor?: Actor):Promise<ResolvedAttachment[]> {
   const scope={workspaceId:mailbox.workspaceId}, out:ResolvedAttachment[]=[];
   // Before any attachment is written outside PostgreSQL: the send admission decision, checking only, on the sender
   // in the mailbox domain's region. The send itself is decided again in its transaction.
@@ -57,7 +57,10 @@ export async function resolveAttachments(runtime:Runtime, mailbox:Pick<MailboxRo
     if(isBuiltinHost(runtime.config,from.split('@')[1]!)) throw builtinRefusal(runtime.config,{code:'BUILTIN_DOMAIN_UNSUPPORTED',field:'attachments',host:from.split('@')[1]!.toLowerCase()});
     const region=regionalSending(runtime) ? sql`NULL::text` : sql`(SELECT region FROM mailbox_domains d WHERE d.id=${mailbox.domainId} AND d.workspace_id=${scope.workspaceId})`;
     const mail=sql`jsonb_build_object('mails',jsonb_build_array(jsonb_build_object('from',${from}::text,'host',${from.split('@')[1]!.toLowerCase()}::text,'region',${region},'kind','transactional','attachments','[]'::jsonb,'bodyBytes',0)))`;
-    const check=await admission(runtime,scope.workspaceId,actorJson({keyId:'',domains:[]}),{stage:'send',locks:'none'},mail);
+    // The tracked-send bridge keeps its explicit actor (trackedMessage sets
+    // resolveSender to false). Ordinary mailbox sends resolve the From again at send time.
+    const actor = trackedActor ?? { keyId: '', domains: [], senderId: await resolveDomainSender(runtime, runtime.db, scope, from) };
+    const check=await admission(runtime,scope.workspaceId,actorJson(actor),{stage:'send',locks:'none'},mail);
     admitted(runtime,(await runtime.db.execute<{s:Admitted|Refused}>(sql`SELECT ${check} AS s`)).rows[0]!.s,scope.workspaceId);
   }
   for(const item of items){
@@ -546,7 +549,7 @@ export async function assertRegisteredSender(db: DbExecutor, scope: Scope, regio
 export async function trackedAttachments(runtime:Runtime,actor:Actor,mailboxId:string,input:SendRequest){
   const [mailbox]=await runtime.db.select().from(mailboxes).where(and(eq(mailboxes.id,mailboxId),eq(mailboxes.workspaceId,actor.workspaceId)));
   if(!mailbox)throw new ApiError(404,'NOT_FOUND','Receivable address was not found.');
-  return resolveAttachments(runtime,mailbox,input.attachments.map(id=>({id})),input.from);
+  return resolveAttachments(runtime,mailbox,input.attachments.map(id=>({id})),input.from,actor);
 }
 /** A tracked send's message from its address (sendEmail with replyAddressId), the receiving domain held (`lock`) as the
  *  send reads it, or read without a lock for its prescreen. */
