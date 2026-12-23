@@ -431,13 +431,14 @@ export const guides: Guide[] = [
         <ol className="docs-steps">
           <li>Create an unrestricted <code>manage</code> API key in <Link to="/api-keys">API keys → Create key</Link>.</li>
           <li>Run the migration script as a dry run, then with <code>--apply</code>.</li>
-          <li>Publish the printed DNS records beside inbound.new’s, then re-run <code>--apply</code> until nothing is waiting.</li>
-          <li>Deploy the new webhook secret, copy IMAP mailboxes with <code>imapsync</code>, and switch MX if different (both default to <code>inbound-smtp.us-east-2.amazonaws.com</code>).</li>
+          <li>Verify ownership, DKIM and MAIL FROM (including its <code>mail_from</code> MX), leave the <code>receiving</code> MX alone, then re-run <code>--apply</code> until all setup steps succeed. For <code>--sending-only</code>, test sending and stop here. Keep your current receiving provider and MX.</li>
+          <li>Deploy the new webhook secret, copy IMAP mailboxes with <code>imapsync</code>, and switch MX if different (compare the actual targets, even in the same region).</li>
           <li>Test each address in <Link to="/logs?view=received">Logs → Received</Link>, then remove the domain from inbound.new.</li>
         </ol>
       </Section>
       <Section title="Migration script">
         <Code label="command">{migrateRunCode}</Code>
+        <p>Use <code>--sending-only</code> to skip receiving setup and receiving MX records for domains that receive elsewhere.</p>
         <Table head={['inbound.new', productName]} rows={[
           ['Domain', 'Domain receiving at the same host'],
           ['Email address', 'Persistent inbox + route (when attached to webhook/forward)'],
