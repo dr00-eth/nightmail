@@ -655,7 +655,7 @@ async function planIngest(runtime:Runtime,job:JobContext,sesMessageId:string,poo
   }
   const sesTimestamp = [notification.receipt?.timestamp, notification.mail?.timestamp].find(value => value && Number.isFinite(Date.parse(value)));
   const receivedAt = sesTimestamp ? new Date(sesTimestamp).toISOString() : receipt.createdAt;
-  const plan:RoutingPlan=receipt.routing && matchRouting(receipt.routing,receipt.recipients,spam,verdicts.dmarc??'',receivedAt,Date.now(),undefined,messageRowId);
+  const plan:RoutingPlan=receipt.routing && matchRouting(receipt.routing,receipt.recipients,spam,verdicts.dmarc??'',receivedAt);
   // Every recipient dropped by route: settle with its trace, without reading S3 or storing anything.
   if(plan?.recipients.length && !plan.grants?.length && plan.recipients.every(r=>r.dropped)){await settleUnstored(runtime,job,sesMessageId,receipt.recipients,sql`routing=mail_routing_trace(${JSON.stringify(plan)}::jsonb)`);return;}
   // An address-owned envelope can nevertheless route to another inbox or just a webhook.

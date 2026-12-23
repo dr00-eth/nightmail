@@ -93,7 +93,7 @@ const RESCHEDULE_HORIZON_MS: i64 = 30 * 86_400_000 - 5_000;
 macro_rules! hook_json {
     ($approval:literal) => {
         concat!(
-            "jsonb_build_object('key', x.key, 'name', x.name, 'format', x.format, 'junk', x.junk, 'include', x.include, \
+            "jsonb_build_object('perRecipient', x.per_recipient, 'key', x.key, 'name', x.name, 'format', x.format, 'junk', x.junk, 'include', x.include, \
              'timeoutSeconds', x.timeout_seconds, 'retryAttempts', x.retry_attempts, 'id', x.id, 'url', x.url, \
              'description', x.description, 'eventTypes', x.event_types, 'mailboxIds', x.mailbox_ids, 'paused', x.paused, \
              'encryptedHeaders', x.encrypted_headers, 'createdAt', x.created_at::text, 'updatedAt', x.updated_at::text, \
@@ -184,7 +184,7 @@ static ENDPOINT_SHORT_WAIT: Statement = Statement::write(
 static ENDPOINT_LOCK: Statement = Statement::write(
     "write_w3b_endpoint_lock",
     &[Type::TEXT, Type::TEXT],
-    "SELECT h.type, h.key, h.url, h.name, h.event_types, h.mailbox_ids, h.format, h.junk, h.paused, \
+    "SELECT h.type, h.key, h.url, h.name, h.event_types, h.mailbox_ids, h.format, h.junk, h.per_recipient, h.paused, \
        h.per_minute, h.retry_on_timeout, h.idempotent \
      FROM mailbox_webhooks h WHERE h.workspace_id = $1 AND h.id = $2 FOR UPDATE",
 );
@@ -1512,6 +1512,7 @@ enum Wanted<'a> {
 /// An endpoint's row (api/src/db/mailbox.ts endpoints) as a change reads it under its lock.
 #[derive(Debug)]
 struct Locked {
+    per_recipient: bool,
     id: String,
     kind: String,
     key: Option<String>,
@@ -1585,6 +1586,7 @@ async fn lock_endpoint(
         Some(ids) => Some(strings(&ids).ok_or_else(Failure::internal)?),
     };
     Ok(Some(Locked {
+        per_recipient: column(row, "per_recipient")?,
         id,
         kind: column(row, "type")?,
         key: column(row, "key")?,
@@ -1849,6 +1851,20 @@ async fn change_endpoint(
             Some(ids) => ids.as_deref(),
             None => row.mailbox_ids.as_deref(),
         };
+        if row.per_recipient
+            && (scoped.is_some()
+                || !events.is_empty()
+                || format == "inbound"
+                || q.include
+                    .as_ref()
+                    .is_some_and(|list| list.iter().any(|item| item == "raw")))
+        {
+            return Err(invalid(
+                "INVALID_EVENT_SCOPE",
+                "Per-recipient delivery requires a route-only Nightmail webhook with eventTypes [], no address filter and no raw MIME.",
+                "perRecipient",
+            ));
+        }
         check_scope(scoped, events, format)?;
         if let Some(ids) = &q.address_ids {
             own_addresses(tx, workspace, ids.as_deref(), row.mailbox_ids.as_deref()).await?;
@@ -3000,6 +3016,7 @@ mod tests {
 
     fn webhook_row() -> Locked {
         Locked {
+            per_recipient: false,
             id: "mwh_1".to_owned(),
             kind: "webhook".to_owned(),
             key: Some("my-hook".to_owned()),
@@ -3018,6 +3035,14 @@ mod tests {
 
     #[test]
     fn create_inbound_webhook_applies_the_schema_defaults() {
+        // The new create option goes through TypeScript's shared endpoint writer.
+        assert!(
+            new_hook(
+                r#"{"url":"https://hooks.example.com","eventTypes":[],"perRecipient":true}"#,
+                None
+            )
+            .is_none()
+        );
         let new = new_hook(r#"{"url":"https://hooks.example.com"}"#, None).unwrap();
         assert_eq!(new.spec.url, "https://hooks.example.com/");
         assert_eq!(new.spec.host, "hooks.example.com");

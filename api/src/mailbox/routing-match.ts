@@ -12,7 +12,6 @@ export type RoutingInput = {
   owners: Record<string, { id: string; public: boolean }> | null;
   boxes: Record<string, { dmarc: boolean; kept?:boolean; created: string; expires: string | null; deleteAfter?: string | null }> | null;
   hooks: Record<string, string> | null;
-  recipientHooks?: string[] | null;
 };
 /** Why a recipient went where it did, most specific first. `address` is an inbox's own address or alias, which needs no route. */
 export const ROUTE_TIERS = ['exact', 'address', 'pattern', 'subaddress', 'catchall', 'default'] as const;
@@ -62,13 +61,12 @@ function resolve(input: RoutingInput, address: string): Resolved {
   return pattern(false) ?? subaddress ?? pattern(true) ?? { tier: 'default', route: null, to: [] };
 }
 
-export function matchRouting(input: RoutingInput, addresses: string[], messageJunk: boolean, dmarc: string, received: string, now = Date.now(), changes?:Record<string,import('../rituals/pipeline.js').RitualDecision>, messageId = 'preview') {
+export function matchRouting(input: RoutingInput, addresses: string[], messageJunk: boolean, dmarc: string, received: string, now = Date.now(), changes?:Record<string,import('../rituals/pipeline.js').RitualDecision>) {
   const extraInboxes = new Set<string>(),
     webhooks = new Set<string>(),
     at = Date.parse(received);
   const receives = (box: NonNullable<RoutingInput['boxes']>[string]) =>
     box.deleteAfter ? Date.parse(box.deleteAfter) > now : !box.expires || (Date.parse(box.created) <= at && Date.parse(box.expires) > Math.max(now, at));
-  const recipientHooks = input.recipientHooks?.length ? new Set(input.recipientHooks) : null;
   const recipients = addresses.map((address) => {
     const { tier, route, to } = resolve(input, address);
     const decision=changes?.[address],junk=decision?.junk??messageJunk;
@@ -98,14 +96,6 @@ export function matchRouting(input: RoutingInput, addresses: string[], messageJu
       else if (hook) take('webhooks', id);
       else warnings.push(`${id} is unavailable: it was deleted or has expired.`);
     }
-    // Direct routes normally coalesce by endpoint. Reuse the rule action fence for an
-    // opted-in hook, only when the rule hasn't supplied its own calls for this recipient.
-    const actions: import('../rituals/pipeline.js').RitualDecision['actions'] = {};
-    for (const id of mine.webhooks) {
-      const calls = decision?.actions[id];
-      if (calls?.length) actions[id] = calls;
-      else if (recipientHooks?.has(id)) actions[id] = [{ ritualAction: `${messageId}:recipient:${address}` }];
-    }
     return {
       address,
       tier,
@@ -114,8 +104,7 @@ export function matchRouting(input: RoutingInput, addresses: string[], messageJu
       ...(limited?{limited:true as const}:{}),
       ...(tier==='default' && input.exact?.[plusBase(address)]?.subaddresses===false ? {skipBase:true as const}:{}),
       dropped,
-      ...(decision || Object.keys(actions).length ? { actions } : {}),
-      ...(decision?{labels:decision.labels,bodies:Object.fromEntries(mine.webhooks.filter(id=>Object.hasOwn(decision.bodies,id)).map(id=>[id,decision.bodies[id]])),added:mine.inboxes.filter(id=>decision.refs.includes(id)&&!(Array.isArray(to)&&to.includes(id)))}:{}),
+      ...(decision?{labels:decision.labels,actions:Object.fromEntries(mine.webhooks.filter(id=>decision.actions[id]).map(id=>[id,decision.actions[id]])),bodies:Object.fromEntries(mine.webhooks.filter(id=>Object.hasOwn(decision.bodies,id)).map(id=>[id,decision.bodies[id]])),added:mine.inboxes.filter(id=>decision.refs.includes(id)&&!(Array.isArray(to)&&to.includes(id)))}:{}),
       junk,
       domainDefault: input.hosts?.[address.split('@')[1]!]?.default === 'create_mailbox' ? ('create_address' as const) : ('store' as const),
       warnings,

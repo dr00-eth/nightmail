@@ -54,7 +54,7 @@ macro_rules! sending_webhook_json {
 macro_rules! inbound_webhook_json {
     ($policy:literal) => {
         concat!(
-            "jsonb_build_object('key', x.key, 'name', x.name, 'format', x.format, 'junk', x.junk, 'include', x.include,
+            "jsonb_build_object('perRecipient', x.per_recipient, 'key', x.key, 'name', x.name, 'format', x.format, 'junk', x.junk, 'include', x.include,
       'timeoutSeconds', x.timeout_seconds, 'retryAttempts', x.retry_attempts, 'id', x.id, 'url', x.url,
       'description', x.description, 'eventTypes', x.event_types, 'mailboxIds', x.mailbox_ids, 'paused', x.paused,
       'encryptedHeaders', x.encrypted_headers, 'createdAt', x.created_at::text, 'updatedAt', x.updated_at::text,
@@ -134,7 +134,7 @@ static READ_LIST_INBOUND_WEBHOOKS: Statement = read_statement!(
     "read_list_inbound_webhooks",
     LIST_INBOUND_WEBHOOKS_PARAMS,
     "WITH listed AS MATERIALIZED (
-  SELECT h.key, h.name, h.format, h.junk, h.include, h.timeout_seconds, h.retry_attempts, h.id, h.url, h.description,
+  SELECT h.per_recipient, h.key, h.name, h.format, h.junk, h.include, h.timeout_seconds, h.retry_attempts, h.id, h.url, h.description,
     h.event_types, h.mailbox_ids, h.paused, h.encrypted_headers, h.created_at, h.updated_at
   FROM mailbox_webhooks h
   WHERE ",
@@ -414,6 +414,8 @@ pub(crate) async fn get_webhook(db: &Database, settings: &Owned, key_hash: &str,
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RawInboundWebhook {
+    #[serde(default)]
+    per_recipient: bool,
     key: Option<String>,
     name: Option<String>,
     format: String,
@@ -456,6 +458,9 @@ pub(crate) fn inbound_webhook_view(
     let updated_at = iso_any(&raw.updated_at)?;
     let tie = raw.approval.map(approval).transpose()?;
     let mut view = Object::open();
+    if raw.per_recipient {
+        member(&mut view, "perRecipient", &true)?;
+    }
     member(&mut view, "key", &raw.key)?;
     member(&mut view, "name", &raw.name)?;
     member(&mut view, "format", format)?;

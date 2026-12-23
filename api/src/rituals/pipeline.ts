@@ -448,7 +448,6 @@ export async function ritualPipeline(
       email.receivedAt,
       Date.now(),
       changes,
-      email.id,
     )},
     trace,
     steps,

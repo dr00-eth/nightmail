@@ -194,7 +194,7 @@ static IDEMPOTENCY_RELEASE: Statement = Statement::write(
 macro_rules! hook_select {
     ($filter:literal) => {
         concat!(
-            "SELECT e.id, e.type AS kind, e.url, e.name, e.format, e.include, \
+            "SELECT e.id, e.type AS kind, e.url, e.name, e.format, e.per_recipient, e.include, \
              e.timeout_seconds::int4 AS timeout_seconds, e.paused, e.reconfirm, e.encrypted_secret, \
              e.encrypted_headers, e.encrypted_target FROM mailbox_webhooks e WHERE e.workspace_id = $1 AND ",
             $filter
@@ -1327,6 +1327,7 @@ async fn ensure_credit_product(cfg: &StripeConfig, product: &str) -> Result<(), 
 
 /// The columns of `mailbox_webhooks` a test reads.
 struct HookRow {
+    per_recipient: bool,
     id: String,
     kind: String,
     url: Option<String>,
@@ -1344,6 +1345,7 @@ struct HookRow {
 fn hook_row(row: &Row) -> Result<HookRow, Failure> {
     let Json(include): Json<Value> = column(row, "include")?;
     Ok(HookRow {
+        per_recipient: column(row, "per_recipient")?,
         id: column(row, "id")?,
         kind: column(row, "kind")?,
         url: column(row, "url")?,
@@ -1729,6 +1731,7 @@ async fn send_test_webhook(
         keys.decrypt(encrypted_secret, &binding)?
     };
     let event_id = new_id("mev");
+    let delivery_id = hook.per_recipient.then(|| new_id("mwd"));
     let created_at = clock::now_iso();
     let format = format.unwrap_or(if hook.format == "inbound" {
         Format::Inbound
@@ -1768,6 +1771,7 @@ async fn send_test_webhook(
             );
             bane_payload(
                 &event_id,
+                delivery_id.as_deref(),
                 &created_at,
                 &root,
                 includes(&hook.include, "message"),
@@ -1784,6 +1788,12 @@ async fn send_test_webhook(
         )
         .into());
     }
+    let event_id = if let Some(id) = delivery_id {
+        headers.push(("Idempotency-Key", id.clone()));
+        id
+    } else {
+        event_id
+    };
     let signature = hmac_sha256_b64(&secret, &format!("{event_id}.{timestamp}.{body}"))?;
     headers.push(("Webhook-Id", event_id));
     headers.push(("Webhook-Timestamp", timestamp));
@@ -1815,6 +1825,7 @@ const TO_JSON: &str = r#"{"text":"recipient@example.org","addresses":[{"name":nu
 /// event, plus the message and the raw MIME when the webhook includes them. Keys in JSON.stringify's order.
 fn bane_payload(
     event_id: &str,
+    delivery_id: Option<&str>,
     created_at: &str,
     root: &str,
     with_message: bool,
@@ -1823,12 +1834,21 @@ fn bane_payload(
     let created = quoted(created_at);
     let mut out = String::with_capacity(1024);
     out.push_str("{\"id\":");
-    out.push_str(&quoted(event_id));
-    out.push_str(r#","type":"message.received","cursor":"0","createdAt":"#);
-    out.push_str(&created);
-    out.push_str(
-        r#","addressId":null,"threadId":"thr_example","messageId":"msg_example","data":{"test":true"#,
-    );
+    if let Some(id) = delivery_id {
+        out.push_str(&quoted(id));
+        out.push_str(r#","eventId":"#);
+        out.push_str(&quoted(event_id));
+        out.push_str(r#","type":"message.received","createdAt":"#);
+        out.push_str(&created);
+        out.push_str(r#","messageId":"msg_example","addressId":null,"data":{"test":true,"recipients":["recipient@example.org"]"#);
+    } else {
+        out.push_str(&quoted(event_id));
+        out.push_str(r#","type":"message.received","cursor":"0","createdAt":"#);
+        out.push_str(&created);
+        out.push_str(
+            r#","addressId":null,"threadId":"thr_example","messageId":"msg_example","data":{"test":true"#,
+        );
+    }
     if with_message {
         out.push_str(
             r#","message":{"id":"msg_example","threadId":"thr_example","direction":"inbound","status":"received","subject":"Test delivery","from":{"name":"Nightmail","address":"sender@example.org"},"to":[{"name":null,"address":"recipient@example.org"}],"cc":[],"replyTo":[],"receivedAt":"#,
@@ -2777,10 +2797,16 @@ mod tests {
         let root = "https://app.example.com/v1/inbound/messages/msg_example";
         let at = "2026-12-19T00:00:00.000Z";
         assert_eq!(
-            bane_payload("mev_1", at, root, false, false),
+            bane_payload("mev_1", None, at, root, false, false),
             r#"{"id":"mev_1","type":"message.received","cursor":"0","createdAt":"2026-12-19T00:00:00.000Z","addressId":null,"threadId":"thr_example","messageId":"msg_example","data":{"test":true}}"#
         );
-        let full = bane_payload("mev_1", at, root, true, true);
+        let personal: Value =
+            serde_json::from_str(&bane_payload("mev_1", Some("mwd_1"), at, root, true, false))
+                .unwrap();
+        assert_eq!(personal["id"], "mwd_1");
+        assert_eq!(personal["eventId"], "mev_1");
+        assert_eq!(personal["data"]["recipients"][0], "recipient@example.org");
+        let full = bane_payload("mev_1", None, at, root, true, true);
         let parsed: Value = serde_json::from_str(&full).unwrap_or_default();
         assert_eq!(
             parsed["data"],
@@ -2811,7 +2837,8 @@ mod tests {
         assert!(place("\"message\":{") < place("\"raw\":"));
         assert!(place("\"raw\":") < place("\"rawUrl\":"));
         let raw_only: Value =
-            serde_json::from_str(&bane_payload("mev_1", at, root, false, true)).unwrap_or_default();
+            serde_json::from_str(&bane_payload("mev_1", None, at, root, false, true))
+                .unwrap_or_default();
         assert!(raw_only["data"].get("message").is_none());
         assert!(raw_only["data"].get("rawUrl").is_some());
     }
